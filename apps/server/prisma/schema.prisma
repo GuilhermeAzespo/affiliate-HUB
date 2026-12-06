@@ -1,0 +1,295 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Platform {
+  mercadolivre
+  shopee
+  kabum
+  amazon
+  magalu
+  aliexpress
+}
+
+enum OfferStatus {
+  pending
+  approved
+  rejected
+  sent
+  expired
+  failed
+}
+
+enum OfferOrigin {
+  search
+  mirror
+  converter
+  manual
+}
+
+enum ChannelType {
+  whatsapp_group
+  telegram_chat
+}
+
+enum SourceType {
+  whatsapp_group
+  telegram_channel
+}
+
+enum DispatchStatus {
+  queued
+  sent
+  failed
+  skipped
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model Workspace {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  color     String   @default("#7c3aed")
+  settings  Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  platforms   PlatformAccount[]
+  searchRules SearchRule[]
+  waSession   WaSession?
+  channels    Channel[]
+  sources     Source[]
+  offers      Offer[]
+}
+
+model PlatformAccount {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  platform       Platform
+  enabled        Boolean   @default(true)
+  credentialsEnc String?
+  config         Json      @default("{}")
+  lastCheckAt    DateTime?
+  lastError      String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, platform])
+}
+
+model SearchRule {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  platform        Platform
+  name            String
+  keywords        String[]
+  minDiscount     Int?
+  minPrice        Float?
+  maxPrice        Float?
+  minRating       Float?
+  minSales        Int?
+  minCommission   Float?
+  sort            String?
+  intervalMinutes Int       @default(180)
+  enabled         Boolean   @default(true)
+  lastRunAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model WaSession {
+  id              String    @id @default(cuid())
+  workspaceId     String    @unique
+  phone           String?
+  status          String    @default("disconnected")
+  lastConnectedAt DateTime?
+  dailySendCap    Int       @default(300)
+  warmup          Boolean   @default(false)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model Channel {
+  id         String      @id @default(cuid())
+  workspaceId String
+  type       ChannelType
+  externalId String
+  name       String
+  active     Boolean     @default(true)
+  schedule   Json        @default("{}")
+  filters    Json        @default("{}")
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  workspace  Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  dispatches Dispatch[]
+  shortLinks ShortLink[]
+
+  @@unique([workspaceId, type, externalId])
+}
+
+model Source {
+  id          String     @id @default(cuid())
+  workspaceId String
+  type        SourceType
+  externalId  String
+  name        String
+  active      Boolean    @default(true)
+  autoApprove Boolean    @default(false)
+  rewriteMode String     @default("keep_text")
+  filters     Json       @default("{}")
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  offers    Offer[]
+
+  @@unique([workspaceId, type, externalId])
+}
+
+model Product {
+  id           String   @id @default(cuid())
+  platform     Platform
+  externalId   String
+  title        String
+  imageUrl     String?
+  canonicalUrl String
+  category     String?
+  rating       Float?
+  sales        Int?
+  lastPrice    Float?
+  lastSeenAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  snapshots PriceSnapshot[]
+  offers    Offer[]
+
+  @@unique([platform, externalId])
+}
+
+model PriceSnapshot {
+  id            String   @id @default(cuid())
+  productId     String
+  price         Float
+  originalPrice Float?
+  source        String
+  capturedAt    DateTime @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, capturedAt])
+}
+
+model Offer {
+  id               String      @id @default(cuid())
+  workspaceId      String
+  productId        String
+  origin           OfferOrigin
+  status           OfferStatus @default(pending)
+  priority         Int         @default(0)
+  price            Float
+  originalPrice    Float?
+  platformDiscount Int?
+  realDiscount     Int?
+  dealScore        Int         @default(0)
+  dealFlags        String[]    @default([])
+  baseUrl          String
+  coupon           String?
+  copy             String?
+  sourceId         String?
+  sourceText       String?
+  expiresAt        DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  workspace  Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  source     Source?     @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  dispatches Dispatch[]
+  shortLinks ShortLink[]
+
+  @@index([workspaceId, status, dealScore])
+}
+
+model Dispatch {
+  id           String         @id @default(cuid())
+  offerId      String
+  channelId    String
+  status       DispatchStatus @default(queued)
+  affiliateUrl String?
+  scheduledFor DateTime?
+  sentAt       DateTime?
+  error        String?
+  messageId    String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  offer   Offer   @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([offerId, channelId])
+  @@index([channelId, sentAt])
+}
+
+model ShortLink {
+  code      String   @id
+  targetUrl String
+  offerId   String?
+  channelId String?
+  clicks    Int      @default(0)
+  createdAt DateTime @default(now())
+
+  offer        Offer?   @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  channel      Channel? @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  clickEvents  Click[]
+}
+
+model Click {
+  id        String   @id @default(cuid())
+  code      String
+  createdAt DateTime @default(now())
+  uaHash    String?
+  ipHash    String?
+
+  shortLink ShortLink @relation(fields: [code], references: [code], onDelete: Cascade)
+
+  @@index([code, createdAt])
+}
+
+model Commission {
+  id         String   @id @default(cuid())
+  platform   Platform
+  externalId String
+  amount     Float
+  status     String
+  subId      String?
+  orderedAt  DateTime
+  raw        Json
+  createdAt  DateTime @default(now())
+
+  @@unique([platform, externalId])
+}
+
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}

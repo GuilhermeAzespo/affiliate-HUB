@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: afiliado_hub_dev_db
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: afiliadohub
+      POSTGRES_USER: afiliadohub
+      POSTGRES_PASSWORD: afiliadohub
+    volumes:
+      - pg_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U afiliadohub -d afiliadohub"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: afiliado_hub_dev_redis
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_dev_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  pg_dev_data:
+  redis_dev_data:

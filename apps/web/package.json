@@ -1,0 +1,14 @@
+{
+  "name": "@ahub/web",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "echo \"Web dev server (Fase 2)\"",
+    "build": "node -e \"require('fs').mkdirSync('dist', {recursive: true})\"",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3"
+  }
+}

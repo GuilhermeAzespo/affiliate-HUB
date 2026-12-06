@@ -1,38 +1,21 @@
 {
-  "name": "afiliadobot",
-  "version": "1.0.0",
-  "description": "Disparador de mensagens multi-plataforma para afiliados (ML + Shopee) via WhatsApp",
+  "name": "afiliado-hub",
+  "version": "2.0.0",
+  "private": true,
   "type": "module",
-  "main": "src/server/index.js",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "start": "node src/server/index.js",
-    "dev": "node --watch src/server/index.js",
-    "prisma:generate": "prisma generate",
-    "prisma:migrate": "prisma migrate dev",
-    "prisma:deploy": "prisma migrate deploy",
-    "prisma:studio": "prisma studio",
-    "frontend:dev": "cd frontend && npm run dev",
-    "frontend:build": "cd frontend && npm run build",
-    "build:all": "npm run frontend:build"
-  },
-  "dependencies": {
-    "@prisma/client": "^5.14.0",
-    "@whiskeysockets/baileys": "^6.7.9",
-    "cheerio": "^1.0.0-rc.12",
-    "cookie-parser": "^1.4.6",
-    "cors": "^2.8.5",
-    "express": "^4.19.2",
-    "express-rate-limit": "^7.3.1",
-    "helmet": "^7.1.0",
-    "node-cron": "^3.0.3",
-    "node-fetch": "^3.3.2",
-    "pino": "^9.2.0",
-    "pino-pretty": "^11.2.0",
-    "qrcode": "^1.5.3",
-    "sharp": "^0.33.4",
-    "ws": "^8.18.0"
-  },
-  "devDependencies": {
-    "prisma": "^5.14.0"
+    "dev": "npm run dev -w apps/server",
+    "dev:web": "npm run dev -w apps/web",
+    "build": "npm run build -w apps/server && npm run build -w apps/web",
+    "build:server": "npm run build -w apps/server",
+    "build:web": "npm run build -w apps/web",
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "prisma:generate": "npm run prisma:generate -w apps/server",
+    "prisma:migrate:deploy": "npm run prisma:migrate:deploy -w apps/server"
   }
 }

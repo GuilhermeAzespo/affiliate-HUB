@@ -1,7 +1,12 @@
 node_modules/
-frontend/node_modules/
-frontend/dist/
-auth_state/
+dist/
+build/
 .env
+.env.local
+.env.*.local
+data/
+auth_state/
 *.log
 .DS_Store
+Thumbs.db
+coverage/

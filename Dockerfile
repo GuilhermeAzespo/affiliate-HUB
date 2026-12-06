@@ -1,36 +1,54 @@
-# ─── Build Frontend ─────────────────────────────────────────
-FROM node:20-alpine AS frontend-builder
-
-WORKDIR /app/frontend
-COPY frontend/package*.json ./
-RUN npm install
-
-COPY frontend/ ./
-RUN npm run build
-
-# ─── Backend ─────────────────────────────────────────────────
-FROM node:20-alpine AS backend
-
-# Dependências do sharp, Prisma (openssl/libc6-compat) e pacotes que exigem compilação/git
-RUN apk add --no-cache openssl libc6-compat git vips-dev python3 make g++
+# ── Build Stage ────────────────────────────────────────────────────────────────
+FROM node:22-bookworm-slim AS builder
 
 WORKDIR /app
 
-COPY package*.json ./
-RUN npm install --omit=dev
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 
-COPY prisma/ ./prisma/
-RUN npx prisma generate
+COPY package.json package-lock.json* tsconfig.base.json ./
+COPY packages/shared/package.json ./packages/shared/
+COPY apps/server/package.json ./apps/server/
+COPY apps/web/package.json ./apps/web/
 
-COPY src/ ./src/
-COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
+RUN npm ci
 
-# Diretório de sessões do WhatsApp
-RUN mkdir -p /app/auth_state
+COPY packages/shared ./packages/shared
+COPY apps/server ./apps/server
+COPY apps/web ./apps/web
 
-VOLUME ["/app/auth_state"]
+RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" npx prisma generate --schema=apps/server/prisma/schema.prisma
+RUN npm run build
+
+# ── Production Stage ───────────────────────────────────────────────────────────
+FROM node:22-bookworm-slim AS runner
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates curl && rm -rf /var/lib/apt/lists/*
+
+ENV NODE_ENV=production
+ENV PORT=3000
+ENV DATA_DIR=/data
+
+COPY package.json package-lock.json* ./
+COPY packages/shared/package.json ./packages/shared/
+COPY apps/server/package.json ./apps/server/
+COPY apps/web/package.json ./apps/web/
+
+RUN npm ci --omit=dev
+
+COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder /app/apps/server/prisma ./apps/server/prisma
+COPY --from=builder /app/apps/server/dist ./apps/server/dist
+COPY --from=builder /app/apps/web/dist ./apps/web/dist
+
+RUN mkdir -p /data
+
+VOLUME ["/data"]
 
 EXPOSE 3000
 
-# Roda migração e inicia o servidor
-CMD ["sh", "-c", "npx prisma db push --accept-data-loss && node src/server/index.js"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:3000/healthz || exit 1
+
+CMD ["sh", "-c", "npx prisma migrate deploy --schema=apps/server/prisma/schema.prisma && node apps/server/dist/main.js"]
