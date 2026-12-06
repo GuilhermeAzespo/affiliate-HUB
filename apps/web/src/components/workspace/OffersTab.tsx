@@ -1,0 +1,557 @@
+import {
+  formatBrl,
+  OFFER_STATUSES,
+  PLATFORMS,
+  PLATFORM_NAMES,
+  type OfferStatus,
+  type Platform,
+} from '@ahub/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Check,
+  CheckCheck,
+  Edit3,
+  ExternalLink,
+  Search,
+  Send,
+  X,
+} from 'lucide-react';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api, ApiError, type OfferItem } from '../../lib/api.js';
+import { Badge } from '../ui/Badge.js';
+import { Button } from '../ui/Button.js';
+import { Card } from '../ui/Card.js';
+import { Input, Select, Textarea } from '../ui/Field.js';
+import { Modal } from '../ui/Modal.js';
+import { useToast } from '../ui/Toast.js';
+
+const STATUS_LABELS: Record<OfferStatus, string> = {
+  pending: 'Pendente',
+  approved: 'Aprovada',
+  rejected: 'Rejeitada',
+  sent: 'Enviada',
+  expired: 'Expirada',
+  failed: 'Falhou',
+};
+
+function flagBadge(flag: string) {
+  switch (flag) {
+    case 'desconto_inflado':
+      return <Badge key={flag} tone="red">Desconto inflado</Badge>;
+    case 'menor_preco_30d':
+      return <Badge key={flag} tone="green">Menor preço 30d</Badge>;
+    case 'sem_historico':
+      return <Badge key={flag} tone="neutral">Sem histórico</Badge>;
+    case 'alta_comissao':
+      return <Badge key={flag} tone="blue">Alta comissão</Badge>;
+    default:
+      return <Badge key={flag} tone="neutral">{flag}</Badge>;
+  }
+}
+
+export function OffersTab({ workspaceId }: { workspaceId: string }) {
+  const { notify } = useToast();
+  const queryClient = useQueryClient();
+
+  const [statusFilter, setStatusFilter] = useState<OfferStatus | ''>('');
+  const [platformFilter, setPlatformFilter] = useState<Platform | ''>('');
+  const [minScore, setMinScore] = useState(0);
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  const [editingOffer, setEditingOffer] = useState<OfferItem | null>(null);
+  const [editPrice, setEditPrice] = useState('');
+  const [editOriginalPrice, setEditOriginalPrice] = useState('');
+  const [editCoupon, setEditCoupon] = useState('');
+  const [editCopy, setEditCopy] = useState('');
+
+  const [sendNowOffer, setSendNowOffer] = useState<OfferItem | null>(null);
+  const [selectedChannelIds, setSelectedChannelIds] = useState<string[]>([]);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ['offers', workspaceId, statusFilter, platformFilter, minScore, search, page],
+    queryFn: () =>
+      api.offers.list(workspaceId, {
+        status: statusFilter,
+        platform: platformFilter,
+        minScore,
+        search: search.trim() || undefined,
+        page,
+        limit: 20,
+      }),
+  });
+
+  const { data: channels = [] } = useQuery({
+    queryKey: ['channels', workspaceId],
+    queryFn: () => api.channels.list(workspaceId),
+  });
+
+  const activeChannels = channels.filter((c) => c.active);
+
+  const patchMutation = useMutation({
+    mutationFn: ({
+      oid,
+      body,
+    }: {
+      oid: string;
+      body: Parameters<typeof api.offers.update>[2];
+    }) => api.offers.update(workspaceId, oid, body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['offers', workspaceId] });
+      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+      setEditingOffer(null);
+      notify('Oferta atualizada!', 'success');
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Erro ao atualizar oferta', 'error');
+    },
+  });
+
+  const bulkMutation = useMutation({
+    mutationFn: ({ action, ids }: { action: 'approve' | 'reject'; ids: string[] }) =>
+      api.offers.bulk(workspaceId, action, ids),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['offers', workspaceId] });
+      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+      setSelectedIds([]);
+      notify(`${res.count} oferta(s) atualizada(s).`, 'success');
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Erro na ação em massa', 'error');
+    },
+  });
+
+  const sendNowMutation = useMutation({
+    mutationFn: () => {
+      if (!sendNowOffer) throw new Error('Oferta não selecionada');
+      return api.offers.sendNow(workspaceId, sendNowOffer.id, selectedChannelIds);
+    },
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['offers', workspaceId] });
+      setSendNowOffer(null);
+      notify(`Envio imediato agendado para ${res.queued} canal(is)!`, 'success');
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Erro ao agendar envio', 'error');
+    },
+  });
+
+  function openEdit(offer: OfferItem) {
+    setEditingOffer(offer);
+    setEditPrice(offer.price > 0 ? String(offer.price) : '');
+    setEditOriginalPrice(offer.originalPrice != null ? String(offer.originalPrice) : '');
+    setEditCoupon(offer.coupon ?? '');
+    setEditCopy(offer.copy ?? '');
+  }
+
+  function openSendNow(offer: OfferItem) {
+    setSendNowOffer(offer);
+    setSelectedChannelIds(activeChannels.map((c) => c.id));
+  }
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
+  const offers = data?.items ?? [];
+  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1;
+
+  return (
+    <div className="space-y-4">
+      {/* Filtros */}
+      <Card>
+        <div className="grid gap-3 md:grid-cols-12">
+          <div className="md:col-span-4">
+            <Input
+              placeholder="Buscar por título..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+          <div className="md:col-span-3">
+            <Select
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value as OfferStatus | '');
+                setPage(1);
+              }}
+            >
+              <option value="">Todos os status</option>
+              {OFFER_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {STATUS_LABELS[st]}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="md:col-span-3">
+            <Select
+              value={platformFilter}
+              onChange={(e) => {
+                setPlatformFilter(e.target.value as Platform | '');
+                setPage(1);
+              }}
+            >
+              <option value="">Todas as lojas</option>
+              {PLATFORMS.map((pl) => (
+                <option key={pl} value={pl}>
+                  {PLATFORM_NAMES[pl]}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="md:col-span-2">
+            <Input
+              type="number"
+              min={0}
+              max={100}
+              placeholder="Score mín."
+              value={minScore || ''}
+              onChange={(e) => {
+                setMinScore(Number(e.target.value) || 0);
+                setPage(1);
+              }}
+            />
+          </div>
+        </div>
+
+        {selectedIds.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-2.5">
+            <span className="text-xs font-medium text-violet-200">
+              {selectedIds.length} oferta(s) selecionada(s)
+            </span>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="success"
+                disabled={bulkMutation.isPending}
+                onClick={() => bulkMutation.mutate({ action: 'approve', ids: selectedIds })}
+              >
+                <CheckCheck className="h-3.5 w-3.5" />
+                <span>Aprovar selecionadas</span>
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={bulkMutation.isPending}
+                onClick={() => bulkMutation.mutate({ action: 'reject', ids: selectedIds })}
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>Rejeitar selecionadas</span>
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
+
+      {/* Lista */}
+      {isLoading ? (
+        <div className="py-8 text-center text-sm text-zinc-400">Carregando ofertas...</div>
+      ) : offers.length === 0 ? (
+        <Card className="py-12 text-center">
+          <Search className="mx-auto mb-2 h-8 w-8 text-zinc-600" />
+          <p className="text-sm text-zinc-400">Nenhuma oferta encontrada com esses filtros.</p>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {offers.map((offer) => {
+            const checked = selectedIds.includes(offer.id);
+            const effectiveDiscount = offer.realDiscount ?? offer.platformDiscount;
+
+            return (
+              <Card key={offer.id} className="p-4">
+                <div className="flex flex-col gap-4 sm:flex-row">
+                  <div className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleSelect(offer.id)}
+                      className="mt-1 h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-violet-600"
+                    />
+                    {offer.product.imageUrl ? (
+                      <img
+                        src={offer.product.imageUrl}
+                        alt={offer.product.title}
+                        className="h-20 w-20 shrink-0 rounded-xl border border-zinc-800 object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-zinc-800 bg-zinc-950 text-xs text-zinc-600">
+                        Sem foto
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge tone="violet">
+                        {PLATFORM_NAMES[offer.product.platform] ?? offer.product.platform}
+                      </Badge>
+                      <Badge
+                        tone={
+                          offer.status === 'approved'
+                            ? 'green'
+                            : offer.status === 'rejected' || offer.status === 'failed'
+                              ? 'red'
+                              : offer.status === 'sent'
+                                ? 'blue'
+                                : 'amber'
+                        }
+                      >
+                        {STATUS_LABELS[offer.status]}
+                      </Badge>
+                      <Badge tone={offer.dealScore >= 70 ? 'green' : offer.dealScore >= 40 ? 'amber' : 'neutral'}>
+                        Score {offer.dealScore}
+                      </Badge>
+                      {offer.dealFlags.map(flagBadge)}
+                    </div>
+
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <Link
+                        to={`/products/${offer.product.id}`}
+                        className="font-semibold text-zinc-100 hover:text-violet-300"
+                      >
+                        {offer.product.title}
+                      </Link>
+                      <a
+                        href={offer.baseUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200"
+                      >
+                        <span>Ver loja</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 text-sm">
+                      {offer.price > 0 ? (
+                        <span className="font-bold text-emerald-400">{formatBrl(offer.price)}</span>
+                      ) : (
+                        <span className="font-medium text-amber-400">
+                          Sem preço (edite antes de enviar)
+                        </span>
+                      )}
+                      {offer.originalPrice != null && offer.originalPrice > offer.price && (
+                        <span className="text-xs text-zinc-500 line-through">
+                          {formatBrl(offer.originalPrice)}
+                        </span>
+                      )}
+                      {effectiveDiscount != null && effectiveDiscount > 0 && (
+                        <Badge tone="green">{effectiveDiscount}% OFF</Badge>
+                      )}
+                      {offer.coupon && (
+                        <Badge tone="amber">Cupom: {offer.coupon}</Badge>
+                      )}
+                    </div>
+
+                    {offer.copy && (
+                      <p className="rounded-lg bg-zinc-950/70 px-3 py-2 text-xs text-zinc-300">
+                        {offer.copy}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {offer.status !== 'approved' && offer.status !== 'sent' && (
+                        <Button
+                          size="sm"
+                          variant="success"
+                          onClick={() =>
+                            patchMutation.mutate({ oid: offer.id, body: { status: 'approved' } })
+                          }
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Aprovar</span>
+                        </Button>
+                      )}
+                      {offer.status !== 'rejected' && offer.status !== 'sent' && (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() =>
+                            patchMutation.mutate({ oid: offer.id, body: { status: 'rejected' } })
+                          }
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          <span>Rejeitar</span>
+                        </Button>
+                      )}
+                      <Button size="sm" variant="secondary" onClick={() => openEdit(offer)}>
+                        <Edit3 className="h-3.5 w-3.5" />
+                        <span>Editar</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={offer.price <= 0 || activeChannels.length === 0}
+                        onClick={() => openSendNow(offer)}
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        <span>Enviar agora</span>
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Paginação */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between pt-2">
+          <span className="text-xs text-zinc-400">
+            Página {page} de {totalPages} ({data?.total ?? 0} ofertas)
+          </span>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              Anterior
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={page >= totalPages}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Próxima
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Editar */}
+      <Modal
+        open={Boolean(editingOffer)}
+        onClose={() => setEditingOffer(null)}
+        title="Editar Oferta"
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Preço atual (R$)"
+              type="number"
+              step="0.01"
+              min="0.01"
+              value={editPrice}
+              onChange={(e) => setEditPrice(e.target.value)}
+            />
+            <Input
+              label="Preço original (R$)"
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="Opcional"
+              value={editOriginalPrice}
+              onChange={(e) => setEditOriginalPrice(e.target.value)}
+            />
+          </div>
+          <Input
+            label="Cupom"
+            placeholder="Ex: OFERTA15"
+            value={editCoupon}
+            onChange={(e) => setEditCoupon(e.target.value)}
+          />
+          <Textarea
+            label="Copy personalizada ({ai_copy})"
+            rows={4}
+            placeholder="Texto extra exibido no placeholder {ai_copy}..."
+            value={editCopy}
+            onChange={(e) => setEditCopy(e.target.value)}
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setEditingOffer(null)}>
+              Cancelar
+            </Button>
+            <Button
+              disabled={patchMutation.isPending}
+              onClick={() => {
+                if (!editingOffer) return;
+                const parsedPrice = parseFloat(editPrice);
+                const parsedOrig = editOriginalPrice.trim()
+                  ? parseFloat(editOriginalPrice)
+                  : null;
+                patchMutation.mutate({
+                  oid: editingOffer.id,
+                  body: {
+                    ...(Number.isFinite(parsedPrice) && parsedPrice > 0
+                      ? { price: parsedPrice }
+                      : {}),
+                    originalPrice:
+                      parsedOrig != null && Number.isFinite(parsedOrig) && parsedOrig > 0
+                        ? parsedOrig
+                        : null,
+                    coupon: editCoupon.trim() || null,
+                    copy: editCopy.trim() || null,
+                  },
+                });
+              }}
+            >
+              Salvar alterações
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Modal Enviar Agora */}
+      <Modal
+        open={Boolean(sendNowOffer)}
+        onClose={() => setSendNowOffer(null)}
+        title="Enviar oferta agora"
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-zinc-400">
+            Escolha os canais ativos que receberão <strong>{sendNowOffer?.product.title}</strong>:
+          </p>
+          <div className="space-y-2">
+            {activeChannels.map((ch) => {
+              const checked = selectedChannelIds.includes(ch.id);
+              return (
+                <label
+                  key={ch.id}
+                  className="flex items-center gap-3 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      setSelectedChannelIds((prev) =>
+                        prev.includes(ch.id)
+                          ? prev.filter((x) => x !== ch.id)
+                          : [...prev, ch.id],
+                      )
+                    }
+                  />
+                  <span>{ch.name}</span>
+                </label>
+              );
+            })}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setSendNowOffer(null)}>
+              Cancelar
+            </Button>
+            <Button
+              disabled={sendNowMutation.isPending || selectedChannelIds.length === 0}
+              onClick={() => sendNowMutation.mutate()}
+            >
+              <Send className="h-4 w-4" />
+              <span>{sendNowMutation.isPending ? 'Enfileirando...' : 'Disparar agora'}</span>
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

@@ -1,0 +1,453 @@
+import type {
+  ChannelFilters,
+  ChannelSchedule,
+  ChannelType,
+  OfferOrigin,
+  OfferStatus,
+  Platform,
+  WorkspaceSettings,
+} from '@ahub/shared';
+
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body !== undefined && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  const res = await fetch(path, {
+    ...init,
+    credentials: 'include',
+    headers,
+  });
+
+  const text = await res.text();
+  let json: Record<string, unknown> | null = null;
+  if (text) {
+    try {
+      json = JSON.parse(text) as Record<string, unknown>;
+    } catch {
+      json = null;
+    }
+  }
+
+  if (!res.ok) {
+    const errMsg =
+      (json && typeof json.error === 'string' && json.error) ||
+      (json && typeof json.message === 'string' && json.message) ||
+      `Erro HTTP ${res.status}`;
+    throw new ApiError(res.status, errMsg);
+  }
+
+  return (json as T) ?? ({} as T);
+}
+
+export interface AuthUser {
+  id?: string;
+  userId?: string;
+  email: string;
+}
+
+export interface PlatformSummary {
+  id: string;
+  platform: Platform;
+  enabled: boolean;
+  config?: Record<string, unknown>;
+  hasCredentials?: boolean;
+  lastCheckAt: string | null;
+  lastError: string | null;
+}
+
+export interface WorkspaceItem {
+  id: string;
+  name: string;
+  slug: string;
+  color: string;
+  settings: WorkspaceSettings;
+  createdAt: string;
+  updatedAt: string;
+  waStatus: 'disconnected' | 'connecting' | 'qr' | 'connected';
+  pendingCount: number;
+  approvedCount: number;
+  sentToday: number;
+  platforms: PlatformSummary[];
+  waSession?: {
+    phone: string | null;
+    warmup: boolean;
+    dailySendCap: number;
+  } | null;
+  _count?: {
+    channels: number;
+    searchRules: number;
+  };
+}
+
+export interface SearchRuleItem {
+  id: string;
+  workspaceId: string;
+  platform: Platform;
+  name: string;
+  keywords: string[];
+  minDiscount: number | null;
+  minPrice: number | null;
+  maxPrice: number | null;
+  minRating: number | null;
+  minSales: number | null;
+  minCommission: number | null;
+  sort: string | null;
+  intervalMinutes: number;
+  enabled: boolean;
+  lastRunAt: string | null;
+}
+
+export interface WaStatusResponse {
+  status: 'disconnected' | 'connecting' | 'qr' | 'connected';
+  qr: string | null;
+  qrDataUrl: string | null;
+  phone: string | null;
+  dailySendCap: number;
+  warmup: boolean;
+  lastConnectedAt: string | null;
+}
+
+export interface WaGroupInfo {
+  jid: string;
+  name: string;
+  participantCount: number;
+  isAdmin: boolean;
+}
+
+export interface ChannelItem {
+  id: string;
+  workspaceId: string;
+  type: ChannelType;
+  externalId: string;
+  name: string;
+  active: boolean;
+  schedule: ChannelSchedule;
+  filters: ChannelFilters;
+  createdAt: string;
+}
+
+export interface ProductItem {
+  id: string;
+  platform: Platform;
+  externalId: string;
+  title: string;
+  imageUrl: string | null;
+  canonicalUrl: string;
+  category: string | null;
+  rating: number | null;
+  sales: number | null;
+  lastPrice: number | null;
+  lastSeenAt: string;
+}
+
+export interface OfferDispatchSummary {
+  id: string;
+  channelId: string;
+  status: string;
+  sentAt: string | null;
+  error: string | null;
+}
+
+export interface OfferItem {
+  id: string;
+  workspaceId: string;
+  productId: string;
+  origin: OfferOrigin;
+  status: OfferStatus;
+  priority: number;
+  price: number;
+  originalPrice: number | null;
+  platformDiscount: number | null;
+  realDiscount: number | null;
+  dealScore: number;
+  dealFlags: string[];
+  baseUrl: string;
+  coupon: string | null;
+  copy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  product: ProductItem;
+  dispatches: OfferDispatchSummary[];
+}
+
+export interface OffersPageResponse {
+  items: OfferItem[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface StatsResponse {
+  workspacesCount: number;
+  sentToday: number;
+  queuedDispatches: number;
+  offersByStatus: Record<string, number>;
+  sentLast7dByPlatform: Record<string, number>;
+  sentLast7dByChannel: Array<{ channelId: string; name: string; count: number }>;
+}
+
+export interface ProductDetailResponse extends ProductItem {
+  snapshots: Array<{
+    id: string;
+    price: number;
+    originalPrice: number | null;
+    source: string;
+    capturedAt: string;
+  }>;
+  history30d: {
+    min: number;
+    median: number;
+    max: number;
+    count: number;
+  };
+}
+
+export interface ConvertResponse {
+  product: ProductItem;
+  offer: OfferItem;
+  affiliateUrl: string;
+  preview: string;
+}
+
+export const api = {
+  auth: {
+    login: (email: string, password: string) =>
+      request<{ user: AuthUser }>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      }),
+    logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+    me: () => request<{ user: AuthUser }>('/api/auth/me'),
+  },
+
+  stats: {
+    get: () => request<StatsResponse>('/api/stats'),
+  },
+
+  convert: (body: { workspaceId: string; url: string; coupon?: string | null; approve?: boolean }) =>
+    request<ConvertResponse>('/api/convert', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  products: {
+    get: (id: string) => request<ProductDetailResponse>(`/api/products/${id}`),
+  },
+
+  workspaces: {
+    list: () => request<WorkspaceItem[]>('/api/workspaces'),
+    get: (id: string) => request<WorkspaceItem>(`/api/workspaces/${id}`),
+    create: (body: { name: string; color?: string }) =>
+      request<WorkspaceItem>('/api/workspaces', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    update: (
+      id: string,
+      body: { name?: string; color?: string; settings?: Partial<WorkspaceSettings> },
+    ) =>
+      request<WorkspaceItem>(`/api/workspaces/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    delete: (id: string) =>
+      request<{ ok: boolean }>(`/api/workspaces/${id}`, { method: 'DELETE' }),
+  },
+
+  platforms: {
+    list: (workspaceId: string) =>
+      request<PlatformSummary[]>(`/api/workspaces/${workspaceId}/platforms`),
+    upsert: (
+      workspaceId: string,
+      platform: Platform,
+      body: {
+        enabled?: boolean;
+        config?: Record<string, unknown>;
+        credentials?: Record<string, unknown>;
+      },
+    ) =>
+      request<PlatformSummary>(`/api/workspaces/${workspaceId}/platforms/${platform}`, {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      }),
+    test: (workspaceId: string, platform: Platform) =>
+      request<{ ok: boolean; message: string }>(
+        `/api/workspaces/${workspaceId}/platforms/${platform}/test`,
+        { method: 'POST' },
+      ),
+    mlSampleLink: (workspaceId: string, sampleLink: string) =>
+      request<{ mattWord: string; mattTool: string; expandedUrl: string }>(
+        `/api/workspaces/${workspaceId}/platforms/mercadolivre/sample-link`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ sampleLink }),
+        },
+      ),
+  },
+
+  searchRules: {
+    list: (workspaceId: string) =>
+      request<SearchRuleItem[]>(`/api/workspaces/${workspaceId}/search-rules`),
+    create: (
+      workspaceId: string,
+      body: Omit<SearchRuleItem, 'id' | 'workspaceId' | 'lastRunAt'>,
+    ) =>
+      request<SearchRuleItem>(`/api/workspaces/${workspaceId}/search-rules`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    update: (
+      workspaceId: string,
+      rid: string,
+      body: Partial<Omit<SearchRuleItem, 'id' | 'workspaceId' | 'lastRunAt'>>,
+    ) =>
+      request<SearchRuleItem>(`/api/workspaces/${workspaceId}/search-rules/${rid}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    delete: (workspaceId: string, rid: string) =>
+      request<{ ok: boolean }>(`/api/workspaces/${workspaceId}/search-rules/${rid}`, {
+        method: 'DELETE',
+      }),
+    run: (workspaceId: string, rid: string) =>
+      request<{ ok: boolean; queued: boolean }>(
+        `/api/workspaces/${workspaceId}/search-rules/${rid}/run`,
+        { method: 'POST' },
+      ),
+  },
+
+  wa: {
+    status: (workspaceId: string) =>
+      request<WaStatusResponse>(`/api/workspaces/${workspaceId}/wa/status`),
+    connect: (workspaceId: string) =>
+      request<{ status: string }>(`/api/workspaces/${workspaceId}/wa/connect`, {
+        method: 'POST',
+      }),
+    disconnect: (workspaceId: string) =>
+      request<{ ok: boolean }>(`/api/workspaces/${workspaceId}/wa/disconnect`, {
+        method: 'POST',
+      }),
+    updateSettings: (
+      workspaceId: string,
+      body: { dailySendCap?: number; warmup?: boolean },
+    ) =>
+      request<WaStatusResponse>(`/api/workspaces/${workspaceId}/wa/settings`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    groups: (workspaceId: string) =>
+      request<WaGroupInfo[]>(`/api/workspaces/${workspaceId}/wa/groups`),
+  },
+
+  channels: {
+    list: (workspaceId: string) =>
+      request<ChannelItem[]>(`/api/workspaces/${workspaceId}/channels`),
+    create: (
+      workspaceId: string,
+      body: {
+        type?: ChannelType;
+        externalId: string;
+        name: string;
+        active?: boolean;
+        schedule?: Partial<ChannelSchedule>;
+        filters?: Partial<ChannelFilters>;
+      },
+    ) =>
+      request<ChannelItem>(`/api/workspaces/${workspaceId}/channels`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    update: (
+      workspaceId: string,
+      cid: string,
+      body: {
+        name?: string;
+        active?: boolean;
+        schedule?: Partial<ChannelSchedule>;
+        filters?: Partial<ChannelFilters>;
+      },
+    ) =>
+      request<ChannelItem>(`/api/workspaces/${workspaceId}/channels/${cid}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    delete: (workspaceId: string, cid: string) =>
+      request<{ ok: boolean }>(`/api/workspaces/${workspaceId}/channels/${cid}`, {
+        method: 'DELETE',
+      }),
+    test: (workspaceId: string, cid: string) =>
+      request<{ ok: boolean }>(`/api/workspaces/${workspaceId}/channels/${cid}/test`, {
+        method: 'POST',
+      }),
+  },
+
+  offers: {
+    list: (
+      workspaceId: string,
+      params: {
+        status?: OfferStatus | '';
+        platform?: Platform | '';
+        minScore?: number;
+        search?: string;
+        page?: number;
+        limit?: number;
+      } = {},
+    ) => {
+      const qs = new URLSearchParams();
+      if (params.status) qs.set('status', params.status);
+      if (params.platform) qs.set('platform', params.platform);
+      if (params.minScore != null && params.minScore > 0) {
+        qs.set('minScore', String(params.minScore));
+      }
+      if (params.search) qs.set('search', params.search);
+      if (params.page) qs.set('page', String(params.page));
+      if (params.limit) qs.set('limit', String(params.limit));
+      const suffix = qs.toString() ? `?${qs.toString()}` : '';
+      return request<OffersPageResponse>(`/api/workspaces/${workspaceId}/offers${suffix}`);
+    },
+    update: (
+      workspaceId: string,
+      oid: string,
+      body: {
+        status?: OfferStatus;
+        copy?: string | null;
+        coupon?: string | null;
+        priority?: number;
+        price?: number;
+        originalPrice?: number | null;
+      },
+    ) =>
+      request<OfferItem>(`/api/workspaces/${workspaceId}/offers/${oid}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    sendNow: (workspaceId: string, oid: string, channelIds?: string[]) =>
+      request<{ ok: boolean; queued: number }>(
+        `/api/workspaces/${workspaceId}/offers/${oid}/send-now`,
+        {
+          method: 'POST',
+          body: JSON.stringify(channelIds ? { channelIds } : {}),
+        },
+      ),
+    bulk: (workspaceId: string, action: 'approve' | 'reject', ids: string[]) =>
+      request<{ ok: boolean; count: number }>(
+        `/api/workspaces/${workspaceId}/offers/bulk`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ action, ids }),
+        },
+      ),
+  },
+};
