@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
+  BellRing,
   Cog,
   CopyCheck,
   FileText,
@@ -21,6 +22,7 @@ import { SearchRulesTab } from '../components/workspace/SearchRulesTab.js';
 import { SettingsTab } from '../components/workspace/SettingsTab.js';
 import { SourcesTab } from '../components/workspace/SourcesTab.js';
 import { TemplateAiTab } from '../components/workspace/TemplateAiTab.js';
+import { WatchlistTab } from '../components/workspace/WatchlistTab.js';
 import { WhatsappTab } from '../components/workspace/WhatsappTab.js';
 import { api } from '../lib/api.js';
 
@@ -29,6 +31,7 @@ type TabId =
   | 'channels'
   | 'sources'
   | 'rules'
+  | 'watchlist'
   | 'platforms'
   | 'whatsapp'
   | 'template'
@@ -64,6 +67,7 @@ export function WorkspaceDetailPage() {
     { id: 'channels', label: 'Canais', icon: <Radio className="h-4 w-4" /> },
     { id: 'sources', label: 'Espelhamento', icon: <CopyCheck className="h-4 w-4" /> },
     { id: 'rules', label: 'Regras de Busca', icon: <Search className="h-4 w-4" /> },
+    { id: 'watchlist', label: 'Watchlist', icon: <BellRing className="h-4 w-4" /> },
     { id: 'platforms', label: 'Plataformas', icon: <Plug className="h-4 w-4" /> },
     { id: 'whatsapp', label: 'WhatsApp', icon: <QrCode className="h-4 w-4" /> },
     { id: 'template', label: 'Template & IA', icon: <FileText className="h-4 w-4" /> },
@@ -103,6 +107,7 @@ export function WorkspaceDetailPage() {
         {activeTab === 'channels' && <ChannelsTab workspaceId={workspace.id} />}
         {activeTab === 'sources' && <SourcesTab workspaceId={workspace.id} />}
         {activeTab === 'rules' && <SearchRulesTab workspaceId={workspace.id} />}
+        {activeTab === 'watchlist' && <WatchlistTab workspaceId={workspace.id} />}
         {activeTab === 'platforms' && <PlatformsTab workspaceId={workspace.id} />}
         {activeTab === 'whatsapp' && <WhatsappTab workspaceId={workspace.id} />}
         {activeTab === 'template' && <TemplateAiTab workspace={workspace} />}

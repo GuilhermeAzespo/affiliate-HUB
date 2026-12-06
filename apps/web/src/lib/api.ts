@@ -259,6 +259,68 @@ export interface TelegramDialogItem {
   isChannel: boolean;
 }
 
+export interface AnalyticsResponse {
+  days: number;
+  kpis: {
+    sentToday: number;
+    totalDispatches: number;
+    totalClicks: number;
+    totalCommissions: number;
+    activeWatchlist: number;
+  };
+  dailySeries: Array<{
+    date: string;
+    dispatches: number;
+    clicks: number;
+    commissions: number;
+  }>;
+  byChannel: Array<{
+    channelId: string;
+    name: string;
+    dispatches: number;
+    clicks: number;
+    commissions: number;
+  }>;
+  byPlatform: Array<{
+    platform: string;
+    dispatches: number;
+    clicks: number;
+    commissions: number;
+  }>;
+  topProducts: Array<{
+    productId: string;
+    title: string;
+    platform: string;
+    imageUrl: string | null;
+    dispatches: number;
+    clicks: number;
+  }>;
+}
+
+export interface CommissionItem {
+  id: string;
+  platform: Platform;
+  externalId: string;
+  amount: number;
+  status: string;
+  subId: string | null;
+  orderedAt: string;
+}
+
+export interface WatchlistItemDto {
+  id: string;
+  workspaceId: string;
+  productId: string;
+  targetPrice: number | null;
+  dropPercent: number | null;
+  autoApprove: boolean;
+  active: boolean;
+  baselinePrice: number;
+  lastCheckedAt: string | null;
+  lastTriggeredAt: string | null;
+  product: ProductItem;
+}
+
 export const api = {
   auth: {
     login: (email: string, password: string) =>
@@ -558,5 +620,50 @@ export const api = {
     disconnect: () =>
       request<{ ok: boolean }>('/api/telegram/user/disconnect', { method: 'POST' }),
     dialogs: () => request<TelegramDialogItem[]>('/api/telegram/user/dialogs'),
+  },
+
+  analytics: {
+    get: (days: number) => request<AnalyticsResponse>(`/api/analytics?days=${days}`),
+  },
+
+  commissions: {
+    list: () => request<CommissionItem[]>('/api/commissions'),
+    sync: () => request<{ ok: boolean; queued: boolean }>('/api/commissions/sync', { method: 'POST' }),
+  },
+
+  watchlist: {
+    list: (workspaceId: string) =>
+      request<WatchlistItemDto[]>(`/api/workspaces/${workspaceId}/watchlist`),
+    create: (
+      workspaceId: string,
+      body: {
+        url: string;
+        targetPrice?: number | null;
+        dropPercent?: number | null;
+        autoApprove?: boolean;
+      },
+    ) =>
+      request<WatchlistItemDto>(`/api/workspaces/${workspaceId}/watchlist`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    update: (
+      workspaceId: string,
+      wid: string,
+      body: {
+        active?: boolean;
+        targetPrice?: number | null;
+        dropPercent?: number | null;
+        autoApprove?: boolean;
+      },
+    ) =>
+      request<WatchlistItemDto>(`/api/workspaces/${workspaceId}/watchlist/${wid}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    delete: (workspaceId: string, wid: string) =>
+      request<{ ok: boolean }>(`/api/workspaces/${workspaceId}/watchlist/${wid}`, {
+        method: 'DELETE',
+      }),
   },
 };

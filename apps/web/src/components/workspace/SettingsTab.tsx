@@ -22,6 +22,7 @@ export function SettingsTab({ workspace }: { workspace: WorkspaceItem }) {
   const [autoApproveSearch, setAutoApproveSearch] = useState(workspace.settings.autoApproveSearch);
   const [minScore, setMinScore] = useState(workspace.settings.minDealScoreAutoApprove);
   const [mlMaxPostsPerDay, setMlMaxPostsPerDay] = useState(workspace.settings.mlMaxPostsPerDay);
+  const [useShortener, setUseShortener] = useState(workspace.settings.useShortener);
   const [ownerNumbersText, setOwnerNumbersText] = useState(
     workspace.settings.ownerNumbers.join('\n'),
   );
@@ -44,6 +45,7 @@ export function SettingsTab({ workspace }: { workspace: WorkspaceItem }) {
           autoApproveSearch,
           minDealScoreAutoApprove: Number(minScore) || 60,
           mlMaxPostsPerDay: Number(mlMaxPostsPerDay) || 40,
+          useShortener,
           ownerNumbers,
         },
       });
@@ -140,6 +142,13 @@ export function SettingsTab({ workspace }: { workspace: WorkspaceItem }) {
           description="Aprova automaticamente ofertas de Shopee e KaBuM! que atingirem o score mínimo."
           checked={autoApproveSearch}
           onChange={setAutoApproveSearch}
+        />
+
+        <Toggle
+          label="Rastrear cliques com encurtador próprio (/r/:code)"
+          description="Requer PUBLIC_URL configurada. Nunca aplicado a links do Mercado Livre (proteção anti-ban)."
+          checked={useShortener}
+          onChange={setUseShortener}
         />
       </Card>
 

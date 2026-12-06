@@ -42,6 +42,9 @@ export function PlatformsTab({ workspaceId }: { workspaceId: string }) {
   const shopeeAcc = accMap.get('shopee');
   const kabumAcc = accMap.get('kabum');
   const mlAcc = accMap.get('mercadolivre');
+  const amazonAcc = accMap.get('amazon');
+  const magaluAcc = accMap.get('magalu');
+  const aliAcc = accMap.get('aliexpress');
 
   // Shopee form
   const [shopeeAppId, setShopeeAppId] = useState('');
@@ -54,11 +57,27 @@ export function PlatformsTab({ workspaceId }: { workspaceId: string }) {
   // Mercado Livre sample link
   const [mlSampleLink, setMlSampleLink] = useState('');
 
+  // Amazon / Magalu / AliExpress
+  const [amazonTag, setAmazonTag] = useState('');
+  const [magaluSlug, setMagaluSlug] = useState('');
+  const [aliAppKey, setAliAppKey] = useState('');
+  const [aliAppSecret, setAliAppSecret] = useState('');
+  const [aliTrackingId, setAliTrackingId] = useState('');
+
   useEffect(() => {
     if (kabumAcc?.config?.awinPublisherId) {
       setAwinPublisherId(String(kabumAcc.config.awinPublisherId));
     }
-  }, [kabumAcc]);
+    if (amazonAcc?.config?.associateTag) {
+      setAmazonTag(String(amazonAcc.config.associateTag));
+    }
+    if (magaluAcc?.config?.storeSlug) {
+      setMagaluSlug(String(magaluAcc.config.storeSlug));
+    }
+    if (aliAcc?.config?.trackingId) {
+      setAliTrackingId(String(aliAcc.config.trackingId));
+    }
+  }, [kabumAcc, amazonAcc, magaluAcc, aliAcc]);
 
   const saveMutation = useMutation({
     mutationFn: ({
@@ -76,6 +95,10 @@ export function PlatformsTab({ workspaceId }: { workspaceId: string }) {
       }
       if (vars.platform === 'kabum') {
         setAwinApiToken('');
+      }
+      if (vars.platform === 'aliexpress') {
+        setAliAppKey('');
+        setAliAppSecret('');
       }
       notify('Configuração salva!', 'success');
     },
@@ -278,6 +301,158 @@ export function PlatformsTab({ workspaceId }: { workspaceId: string }) {
           >
             <Link2 className="h-4 w-4" />
             <span>{mlExtractMutation.isPending ? 'Extraindo...' : 'Extrair parâmetros'}</span>
+          </Button>
+        </div>
+      </Card>
+
+      {/* Amazon Associados */}
+      <Card className="space-y-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold">Amazon Associados</h3>
+            <p className="text-xs text-zinc-400">
+              Anexa <code>?tag=</code> na URL canônica <code>/dp/ASIN</code>.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={testMutation.isPending}
+            onClick={() => testMutation.mutate('amazon')}
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            <span>Testar</span>
+          </Button>
+        </div>
+        <PlatformStatusMeta acc={amazonAcc} />
+        <div className="space-y-3">
+          <Input
+            label="Associate Tag"
+            placeholder="Ex: afiliadohub-20"
+            value={amazonTag}
+            onChange={(e) => setAmazonTag(e.target.value)}
+          />
+          <Button
+            disabled={saveMutation.isPending || !amazonTag.trim()}
+            onClick={() =>
+              saveMutation.mutate({
+                platform: 'amazon',
+                body: { enabled: true, config: { associateTag: amazonTag.trim() } },
+              })
+            }
+          >
+            <Save className="h-4 w-4" />
+            <span>Salvar Amazon</span>
+          </Button>
+        </div>
+      </Card>
+
+      {/* Parceiro Magalu */}
+      <Card className="space-y-4">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold">Parceiro Magalu</h3>
+            <p className="text-xs text-zinc-400">
+              Converte links para <code>magazinevoce.com.br/magazine&#123;loja&#125;</code>.
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={testMutation.isPending}
+            onClick={() => testMutation.mutate('magalu')}
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            <span>Testar</span>
+          </Button>
+        </div>
+        <PlatformStatusMeta acc={magaluAcc} />
+        <div className="space-y-3">
+          <Input
+            label="Slug da sua loja Parceiro Magalu"
+            placeholder="Ex: magazineofertas (ou apenas ofertas)"
+            value={magaluSlug}
+            onChange={(e) => setMagaluSlug(e.target.value)}
+          />
+          <Button
+            disabled={saveMutation.isPending || !magaluSlug.trim()}
+            onClick={() =>
+              saveMutation.mutate({
+                platform: 'magalu',
+                body: { enabled: true, config: { storeSlug: magaluSlug.trim() } },
+              })
+            }
+          >
+            <Save className="h-4 w-4" />
+            <span>Salvar Magalu</span>
+          </Button>
+        </div>
+      </Card>
+
+      {/* AliExpress Portals */}
+      <Card className="space-y-4 lg:col-span-2">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold">AliExpress Portals</h3>
+            <p className="text-xs text-zinc-400">
+              Gera links curtos via Open Platform (`aliexpress.affiliate.link.generate`).
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={testMutation.isPending}
+            onClick={() => testMutation.mutate('aliexpress')}
+          >
+            <FlaskConical className="h-3.5 w-3.5" />
+            <span>Testar</span>
+          </Button>
+        </div>
+        <PlatformStatusMeta acc={aliAcc} />
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Input
+            label="App Key"
+            placeholder={aliAcc?.hasCredentials ? '••••••• (salvo)' : 'App Key'}
+            value={aliAppKey}
+            onChange={(e) => setAliAppKey(e.target.value)}
+          />
+          <Input
+            label="App Secret"
+            type="password"
+            placeholder={aliAcc?.hasCredentials ? '••••••• (salvo)' : 'App Secret'}
+            value={aliAppSecret}
+            onChange={(e) => setAliAppSecret(e.target.value)}
+          />
+          <Input
+            label="Tracking ID"
+            placeholder="Ex: default"
+            value={aliTrackingId}
+            onChange={(e) => setAliTrackingId(e.target.value)}
+          />
+        </div>
+        <div>
+          <Button
+            disabled={saveMutation.isPending || !aliTrackingId.trim()}
+            onClick={() =>
+              saveMutation.mutate({
+                platform: 'aliexpress',
+                body: {
+                  enabled: true,
+                  config: { trackingId: aliTrackingId.trim() },
+                  ...(aliAppKey.trim() && aliAppSecret.trim()
+                    ? {
+                        credentials: {
+                          appKey: aliAppKey.trim(),
+                          appSecret: aliAppSecret.trim(),
+                        },
+                      }
+                    : {}),
+                },
+              })
+            }
+          >
+            <Save className="h-4 w-4" />
+            <span>Salvar AliExpress</span>
           </Button>
         </div>
       </Card>
