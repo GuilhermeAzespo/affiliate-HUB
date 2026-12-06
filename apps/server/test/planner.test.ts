@@ -102,4 +102,28 @@ describe('selectNextOfferForChannel', () => {
 
     expect(picked?.id).toBe('k_ok');
   });
+
+  it('descarta ofertas com price <= 0 (ex.: ML parcial sem preço)', () => {
+    const candidates = [
+      makeOffer({ id: 'ml_zero', productId: 'pm0', platform: 'mercadolivre', price: 0, priority: 100 }),
+      makeOffer({ id: 's_ok', productId: 'ps1', platform: 'shopee', price: 99.9, priority: 0 }),
+    ];
+
+    const picked = selectNextOfferForChannel({
+      candidates,
+      channel: {
+        channelId: 'c1',
+        schedule: ChannelScheduleSchema.parse({}),
+        filters: ChannelFiltersSchema.parse({}),
+        dispatchedOfferIds: new Set(),
+        recentProductSentAt: new Map(),
+        lastPlatformSent: null,
+      },
+      settings: baseSettings,
+      mlSentToday: 0,
+      now,
+    });
+
+    expect(picked?.id).toBe('s_ok');
+  });
 });

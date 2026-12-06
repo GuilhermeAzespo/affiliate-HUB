@@ -47,6 +47,11 @@ export function isOfferEligibleForChannel(
   const { channel, settings, mlSentToday, now } = input;
   const { schedule, filters } = channel;
 
+  // Nunca planeja ofertas sem preço válido
+  if (!Number.isFinite(offer.price) || offer.price <= 0) {
+    return false;
+  }
+
   // Status permitido
   const isApproved = offer.status === 'approved';
   const isAutoApprovable =

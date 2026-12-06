@@ -74,6 +74,8 @@ export async function registerOfferRoutes(app: FastifyInstance): Promise<void> {
           copy: z.string().max(1500).nullable().optional(),
           coupon: z.string().max(80).nullable().optional(),
           priority: z.number().int().min(0).max(1000).optional(),
+          price: z.number().positive().optional(),
+          originalPrice: z.number().positive().nullable().optional(),
         }),
       },
     },
@@ -84,9 +86,26 @@ export async function registerOfferRoutes(app: FastifyInstance): Promise<void> {
       });
       if (!existing) return reply.code(404).send({ error: 'Oferta não encontrada' });
 
+      const nextPrice = req.body.price ?? existing.price;
+      const nextOriginalPrice =
+        req.body.originalPrice !== undefined ? req.body.originalPrice : existing.originalPrice;
+
+      let platformDiscount = existing.platformDiscount;
+      if (req.body.price !== undefined || req.body.originalPrice !== undefined) {
+        platformDiscount =
+          nextOriginalPrice != null && nextPrice > 0 && nextOriginalPrice > nextPrice
+            ? Math.round((1 - nextPrice / nextOriginalPrice) * 100)
+            : null;
+      }
+
       return db.offer.update({
         where: { id: existing.id },
-        data: req.body,
+        data: {
+          ...req.body,
+          ...(req.body.price !== undefined || req.body.originalPrice !== undefined
+            ? { platformDiscount }
+            : {}),
+        },
       });
     },
   );
