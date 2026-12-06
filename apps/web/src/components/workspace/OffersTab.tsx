@@ -19,13 +19,14 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, ApiError, type OfferItem } from '../../lib/api.js';
+import { api, ApiError, type OfferItem, type WorkspaceItem } from '../../lib/api.js';
 import { Badge } from '../ui/Badge.js';
 import { Button } from '../ui/Button.js';
 import { Card } from '../ui/Card.js';
 import { Input, Select, Textarea } from '../ui/Field.js';
 import { Modal } from '../ui/Modal.js';
 import { useToast } from '../ui/Toast.js';
+import { Toggle } from '../ui/Toggle.js';
 
 const STATUS_LABELS: Record<OfferStatus, string> = {
   pending: 'Pendente',
@@ -51,7 +52,13 @@ function flagBadge(flag: string) {
   }
 }
 
-export function OffersTab({ workspaceId }: { workspaceId: string }) {
+export function OffersTab({
+  workspaceId,
+  workspace,
+}: {
+  workspaceId: string;
+  workspace: WorkspaceItem;
+}) {
   const { notify } = useToast();
   const queryClient = useQueryClient();
 
@@ -61,6 +68,7 @@ export function OffersTab({ workspaceId }: { workspaceId: string }) {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [confirmBulkAll, setConfirmBulkAll] = useState<'approve' | 'reject' | null>(null);
 
   const [editingOffer, setEditingOffer] = useState<OfferItem | null>(null);
   const [editPrice, setEditPrice] = useState('');
@@ -110,13 +118,32 @@ export function OffersTab({ workspaceId }: { workspaceId: string }) {
     },
   });
 
+  const autoApproveMutation = useMutation({
+    mutationFn: (autoApproveAll: boolean) =>
+      api.workspaces.update(workspaceId, { settings: { autoApproveAll } }),
+    onSuccess: (_, enabled) => {
+      void queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId] });
+      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+      void queryClient.invalidateQueries({ queryKey: ['offers', workspaceId] });
+      notify(
+        enabled
+          ? 'Piloto automático ativado! Pendentes e novas ofertas aprovadas automaticamente.'
+          : 'Piloto automático desativado.',
+        'success',
+      );
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Erro ao atualizar piloto automático', 'error');
+    },
+  });
+
   const bulkMutation = useMutation({
-    mutationFn: ({ action, ids }: { action: 'approve' | 'reject'; ids: string[] }) =>
-      api.offers.bulk(workspaceId, action, ids),
+    mutationFn: (body: Parameters<typeof api.offers.bulk>[1]) => api.offers.bulk(workspaceId, body),
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ['offers', workspaceId] });
       void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
       setSelectedIds([]);
+      setConfirmBulkAll(null);
       notify(`${res.count} oferta(s) atualizada(s).`, 'success');
     },
     onError: (err) => {
@@ -172,9 +199,30 @@ export function OffersTab({ workspaceId }: { workspaceId: string }) {
 
   const offers = data?.items ?? [];
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.limit)) : 1;
+  const pageIds = offers.map((o) => o.id);
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+
+  function toggleSelectPage() {
+    if (allPageSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !pageIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+    }
+  }
 
   return (
     <div className="space-y-4">
+      {/* Piloto Automático */}
+      <Card className="border-violet-500/30 bg-violet-500/5">
+        <Toggle
+          label="Aprovar todas automaticamente (Piloto Automático)"
+          description="Quando ativado, todas as ofertas novas (e as pendentes atuais com preço válido) já entram como Aprovadas automaticamente."
+          checked={workspace.settings.autoApproveAll}
+          disabled={autoApproveMutation.isPending}
+          onChange={(checked) => autoApproveMutation.mutate(checked)}
+        />
+      </Card>
+
       {/* Filtros */}
       <Card>
         <div className="grid gap-3 md:grid-cols-12">
@@ -235,8 +283,54 @@ export function OffersTab({ workspaceId }: { workspaceId: string }) {
           </div>
         </div>
 
+        {/* Barra de seleção e aprovação em massa */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/80 pt-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
+              <input
+                type="checkbox"
+                checked={allPageSelected}
+                disabled={offers.length === 0}
+                onChange={toggleSelectPage}
+                className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-violet-600"
+              />
+              <span>Selecionar página ({offers.length})</span>
+            </label>
+            {selectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                className="text-xs text-zinc-400 underline hover:text-zinc-200"
+              >
+                Limpar seleção
+              </button>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="success"
+              disabled={bulkMutation.isPending}
+              onClick={() => setConfirmBulkAll('approve')}
+            >
+              <CheckCheck className="h-3.5 w-3.5" />
+              <span>Aprovar todas pendentes</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={bulkMutation.isPending}
+              onClick={() => setConfirmBulkAll('reject')}
+            >
+              <X className="h-3.5 w-3.5" />
+              <span>Rejeitar pendentes</span>
+            </Button>
+          </div>
+        </div>
+
         {selectedIds.length > 0 && (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-2.5">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-2.5">
             <span className="text-xs font-medium text-violet-200">
               {selectedIds.length} oferta(s) selecionada(s)
             </span>
@@ -248,7 +342,7 @@ export function OffersTab({ workspaceId }: { workspaceId: string }) {
                 onClick={() => bulkMutation.mutate({ action: 'approve', ids: selectedIds })}
               >
                 <CheckCheck className="h-3.5 w-3.5" />
-                <span>Aprovar selecionadas</span>
+                <span>Aprovar selecionadas ({selectedIds.length})</span>
               </Button>
               <Button
                 size="sm"
@@ -257,7 +351,7 @@ export function OffersTab({ workspaceId }: { workspaceId: string }) {
                 onClick={() => bulkMutation.mutate({ action: 'reject', ids: selectedIds })}
               >
                 <X className="h-3.5 w-3.5" />
-                <span>Rejeitar selecionadas</span>
+                <span>Rejeitar selecionadas ({selectedIds.length})</span>
               </Button>
             </div>
           </div>
@@ -579,6 +673,61 @@ export function OffersTab({ workspaceId }: { workspaceId: string }) {
             >
               <Send className="h-4 w-4" />
               <span>{sendNowMutation.isPending ? 'Enfileirando...' : 'Disparar agora'}</span>
+            </Button>
+          </div>
+        </div>
+      </Modal>
+      {/* Modal Confirmação Ação em Massa Global */}
+      <Modal
+        open={Boolean(confirmBulkAll)}
+        onClose={() => setConfirmBulkAll(null)}
+        title={
+          confirmBulkAll === 'approve'
+            ? 'Aprovar todas as ofertas pendentes?'
+            : 'Rejeitar todas as ofertas pendentes?'
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-zinc-300">
+            {confirmBulkAll === 'approve'
+              ? 'Todas as ofertas com preço válido que correspondem aos filtros atuais (ou pendentes em todas as páginas) serão marcadas como Aprovadas para disparo.'
+              : 'Todas as ofertas correspondentes aos filtros atuais (ou pendentes em todas as páginas) serão marcadas como Rejeitadas.'}
+          </p>
+          <div className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-400">
+            Status alvo:{' '}
+            <strong>
+              {statusFilter && statusFilter !== 'sent' ? STATUS_LABELS[statusFilter] : 'Pendente'}
+            </strong>
+            {platformFilter ? ` · Loja: ${PLATFORM_NAMES[platformFilter]}` : ''}
+            {minScore > 0 ? ` · Score ≥ ${minScore}` : ''}
+            {search.trim() ? ` · Busca: "${search.trim()}"` : ''}
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setConfirmBulkAll(null)}>
+              Cancelar
+            </Button>
+            <Button
+              variant={confirmBulkAll === 'approve' ? 'success' : 'danger'}
+              disabled={bulkMutation.isPending}
+              onClick={() => {
+                if (!confirmBulkAll) return;
+                bulkMutation.mutate({
+                  action: confirmBulkAll,
+                  allMatching: true,
+                  filters: {
+                    status: statusFilter || 'pending',
+                    platform: platformFilter || undefined,
+                    minScore: minScore || undefined,
+                    search: search.trim() || undefined,
+                  },
+                });
+              }}
+            >
+              {bulkMutation.isPending
+                ? 'Processando...'
+                : confirmBulkAll === 'approve'
+                  ? 'Confirmar aprovação em massa'
+                  : 'Confirmar rejeição em massa'}
             </Button>
           </div>
         </div>

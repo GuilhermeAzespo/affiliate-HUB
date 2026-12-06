@@ -6,8 +6,8 @@ const limiters = {
     maxConcurrent: 1,
   }),
   shopee: new Bottleneck({
-    minTime: 500,
-    maxConcurrent: 2,
+    minTime: 1200,
+    maxConcurrent: 1,
   }),
   kabum: new Bottleneck({
     minTime: 1000,

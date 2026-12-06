@@ -164,15 +164,19 @@ export function PlatformsTab({ workspaceId }: { workspaceId: string }) {
             onChange={(e) => setShopeeSecret(e.target.value)}
           />
           <Button
-            disabled={saveMutation.isPending || (!shopeeAppId.trim() && !shopeeSecret.trim())}
+            disabled={
+              saveMutation.isPending ||
+              (!shopeeAppId.trim() && !shopeeSecret.trim()) ||
+              (!shopeeAcc?.hasCredentials && (!shopeeAppId.trim() || !shopeeSecret.trim()))
+            }
             onClick={() =>
               saveMutation.mutate({
                 platform: 'shopee',
                 body: {
                   enabled: true,
                   credentials: {
-                    appId: shopeeAppId.trim(),
-                    secret: shopeeSecret.trim(),
+                    ...(shopeeAppId.trim() ? { appId: shopeeAppId.trim() } : {}),
+                    ...(shopeeSecret.trim() ? { secret: shopeeSecret.trim() } : {}),
                   },
                 },
               })

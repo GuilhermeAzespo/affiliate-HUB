@@ -103,7 +103,7 @@ export function WorkspaceDetailPage() {
       <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} />
 
       <div>
-        {activeTab === 'offers' && <OffersTab workspaceId={workspace.id} />}
+        {activeTab === 'offers' && <OffersTab workspaceId={workspace.id} workspace={workspace} />}
         {activeTab === 'channels' && <ChannelsTab workspaceId={workspace.id} />}
         {activeTab === 'sources' && <SourcesTab workspaceId={workspace.id} />}
         {activeTab === 'rules' && <SearchRulesTab workspaceId={workspace.id} />}

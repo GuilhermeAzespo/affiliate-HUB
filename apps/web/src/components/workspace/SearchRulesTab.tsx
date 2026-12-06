@@ -11,6 +11,29 @@ import { Modal } from '../ui/Modal.js';
 import { useToast } from '../ui/Toast.js';
 import { Toggle } from '../ui/Toggle.js';
 
+const SEARCH_PRESETS = [
+  {
+    label: '🏠 Cozinha & Mesa',
+    name: 'Cozinha e Mesa Posta',
+    keywords: 'air fryer, jogo de panelas, cafeteira eletrica, liquidificador, pote hermetico',
+  },
+  {
+    label: '🛋️ Sala & Decoração',
+    name: 'Sala e Decoração',
+    keywords: 'luminaria mesa led, tapete sala, quadro decorativo, almofada decorativa, vaso decoracao',
+  },
+  {
+    label: '🧹 Organização & Casa',
+    name: 'Organização e Limpeza',
+    keywords: 'robo aspirador, organizador guarda roupa, mop giratorio, cesto organizador, prateleira',
+  },
+  {
+    label: '💻 Tech & Gamer',
+    name: 'Tech e Gamer',
+    keywords: 'ssd nvme, fone bluetooth, monitor gamer, mouse sem fio, teclado mecanico',
+  },
+];
+
 export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
   const { notify } = useToast();
   const queryClient = useQueryClient();
@@ -169,6 +192,24 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Nova Regra de Busca">
         <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-zinc-400">Modelos rápidos:</span>
+            <div className="flex flex-wrap gap-1.5">
+              {SEARCH_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setName(preset.name);
+                    setKeywordsText(preset.keywords);
+                  }}
+                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 transition hover:border-violet-500/60 hover:bg-violet-500/10"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
           <Input
             label="Nome da regra"
             placeholder="Ex: SSDs e Placas de Vídeo"

@@ -541,14 +541,46 @@ export const api = {
           body: JSON.stringify(channelIds ? { channelIds } : {}),
         },
       ),
-    bulk: (workspaceId: string, action: 'approve' | 'reject', ids: string[]) =>
-      request<{ ok: boolean; count: number }>(
+    bulk: (
+      workspaceId: string,
+      body: {
+        action: 'approve' | 'reject';
+        ids?: string[];
+        allMatching?: boolean;
+        filters?: {
+          status?: OfferStatus | '';
+          platform?: Platform | '';
+          minScore?: number;
+          search?: string;
+        };
+      },
+    ) => {
+      const cleanFilters = body.filters
+        ? {
+            ...(body.filters.status ? { status: body.filters.status } : {}),
+            ...(body.filters.platform ? { platform: body.filters.platform } : {}),
+            ...(body.filters.minScore != null && body.filters.minScore > 0
+              ? { minScore: body.filters.minScore }
+              : {}),
+            ...(body.filters.search?.trim() ? { search: body.filters.search.trim() } : {}),
+          }
+        : undefined;
+
+      return request<{ ok: boolean; count: number }>(
         `/api/workspaces/${workspaceId}/offers/bulk`,
         {
           method: 'POST',
-          body: JSON.stringify({ action, ids }),
+          body: JSON.stringify({
+            action: body.action,
+            ...(body.ids ? { ids: body.ids } : {}),
+            ...(body.allMatching ? { allMatching: true } : {}),
+            ...(cleanFilters && Object.keys(cleanFilters).length > 0
+              ? { filters: cleanFilters }
+              : {}),
+          }),
         },
-      ),
+      );
+    },
     generateCopy: (workspaceId: string, oid: string) =>
       request<{ hook: string; copy: string }>(
         `/api/workspaces/${workspaceId}/offers/${oid}/generate-copy`,

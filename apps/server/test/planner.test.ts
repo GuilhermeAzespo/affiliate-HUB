@@ -1,6 +1,7 @@
 import { ChannelFiltersSchema, ChannelScheduleSchema } from '@ahub/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  isOfferEligibleForChannel,
   selectNextOfferForChannel,
   type CandidateOffer,
 } from '../src/domain/planner.js';
@@ -125,5 +126,36 @@ describe('selectNextOfferForChannel', () => {
     });
 
     expect(picked?.id).toBe('s_ok');
+  });
+
+  it('aprova ofertas pendentes com score baixo quando autoApproveAll está ativo', () => {
+    const lowScorePending = makeOffer({
+      id: 'p_low',
+      status: 'pending',
+      dealScore: 10,
+      price: 59.9,
+    });
+
+    const eligible = isOfferEligibleForChannel(lowScorePending, {
+      candidates: [lowScorePending],
+      channel: {
+        channelId: 'c1',
+        schedule: ChannelScheduleSchema.parse({}),
+        filters: ChannelFiltersSchema.parse({}),
+        dispatchedOfferIds: new Set(),
+        recentProductSentAt: new Map(),
+        lastPlatformSent: null,
+      },
+      settings: {
+        ...baseSettings,
+        autoApproveSearch: false,
+        autoApproveAll: true,
+        minDealScoreAutoApprove: 80,
+      },
+      mlSentToday: 0,
+      now,
+    });
+
+    expect(eligible).toBe(true);
   });
 });

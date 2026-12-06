@@ -17,7 +17,7 @@ import {
   sanitizeShopeeSubId,
   shopeeAdapter,
 } from '../src/platforms/shopee/adapter.js';
-import { buildShopeeSignature } from '../src/platforms/shopee/client.js';
+import { buildShopeeSignature, shopeeGraphql } from '../src/platforms/shopee/client.js';
 
 const fixturesDir = path.resolve(import.meta.dirname, 'fixtures');
 
@@ -138,6 +138,100 @@ describe('Shopee adapter', () => {
     expect(l1).toBe('https://shope.ee/shortABC');
     expect(l2).toBe('https://shope.ee/shortABC');
     expect(calls).toBe(1);
+  });
+
+  it('faz retry automático em error [10000]: System Error no shopeeGraphql', async () => {
+    let calls = 0;
+    const fetchMock: typeof fetch = async () => {
+      calls++;
+      if (calls < 2) {
+        return new Response(
+          JSON.stringify({ errors: [{ message: 'error [10000]: System Error' }] }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({ data: { productOfferV2: { nodes: [{ itemId: '999' }] } } }),
+        { status: 200 },
+      );
+    };
+
+    const data = await shopeeGraphql<{ productOfferV2: { nodes: Array<{ itemId: string }> } }>(
+      'app1',
+      'sec1',
+      'query { productOfferV2(keyword: "casa") { nodes { itemId } } }',
+      { fetchImpl: fetchMock, retryBaseDelayMs: 1 },
+    );
+
+    expect(calls).toBe(2);
+    expect(data.productOfferV2.nodes[0]?.itemId).toBe('999');
+  });
+
+  it('omite listType: 1 na busca, faz fallback em [10000] e mantém resultados parciais', async () => {
+    const queries: string[] = [];
+    const fetchMock: typeof fetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { query?: string };
+      const q = body.query ?? '';
+      queries.push(q);
+
+      expect(q).not.toContain('listType: 1');
+
+      if (q.includes('"air fryer"')) {
+        if (!q.includes('listType: 0')) {
+          return new Response(
+            JSON.stringify({ errors: [{ message: 'error [10000]: System Error' }] }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            data: {
+              productOfferV2: {
+                nodes: [
+                  {
+                    itemId: '101',
+                    shopId: '55',
+                    productName: 'Air Fryer 5L Casa',
+                    priceMin: '249.90',
+                    commissionRate: '0.10',
+                  },
+                ],
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (q.includes('"tapete"')) {
+        return new Response(
+          JSON.stringify({ errors: [{ message: 'error [10000]: System Error' }] }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({ data: { productOfferV2: { nodes: [] } } }), {
+        status: 200,
+      });
+    };
+
+    const ctx = {
+      workspaceId: 'ws1',
+      config: {},
+      credentials: { appId: 'app1', secret: 'sec1' },
+      cache: new MemoryCacheStore(),
+      fetchImpl: fetchMock,
+      skipRateLimit: true,
+    };
+
+    const items = await shopeeAdapter.search!(ctx, {
+      keywords: ['air fryer', 'tapete'],
+    });
+
+    expect(items).toHaveLength(1);
+    expect(items[0]?.externalId).toBe('101');
+    expect(items[0]?.title).toBe('Air Fryer 5L Casa');
+    expect(queries.some((q) => q.includes('listType: 0'))).toBe(true);
   });
 });
 

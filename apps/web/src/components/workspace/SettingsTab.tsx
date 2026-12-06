@@ -19,6 +19,7 @@ export function SettingsTab({ workspace }: { workspace: WorkspaceItem }) {
   const [paused, setPaused] = useState(workspace.settings.paused);
   const [dedupeHours, setDedupeHours] = useState(workspace.settings.dedupeHours);
   const [resendAfterDays, setResendAfterDays] = useState(workspace.settings.resendAfterDays);
+  const [autoApproveAll, setAutoApproveAll] = useState(workspace.settings.autoApproveAll);
   const [autoApproveSearch, setAutoApproveSearch] = useState(workspace.settings.autoApproveSearch);
   const [minScore, setMinScore] = useState(workspace.settings.minDealScoreAutoApprove);
   const [mlMaxPostsPerDay, setMlMaxPostsPerDay] = useState(workspace.settings.mlMaxPostsPerDay);
@@ -42,8 +43,11 @@ export function SettingsTab({ workspace }: { workspace: WorkspaceItem }) {
           paused,
           dedupeHours: Number(dedupeHours) || 24,
           resendAfterDays: Number(resendAfterDays) || 7,
+          autoApproveAll,
           autoApproveSearch,
-          minDealScoreAutoApprove: Number(minScore) || 60,
+          minDealScoreAutoApprove: Number.isFinite(Number(minScore))
+            ? Math.max(0, Math.min(100, Number(minScore)))
+            : 60,
           mlMaxPostsPerDay: Number(mlMaxPostsPerDay) || 40,
           useShortener,
           ownerNumbers,
@@ -136,6 +140,13 @@ export function SettingsTab({ workspace }: { workspace: WorkspaceItem }) {
             onChange={(e) => setMlMaxPostsPerDay(Number(e.target.value))}
           />
         </div>
+
+        <Toggle
+          label="Aprovar TODAS as ofertas automaticamente (Piloto Automático)"
+          description="Ignora score mínimo e aprova automaticamente qualquer oferta com preço válido (busca, conversor e espelhamento)."
+          checked={autoApproveAll}
+          onChange={setAutoApproveAll}
+        />
 
         <Toggle
           label="Auto-aprovar ofertas da busca automática"

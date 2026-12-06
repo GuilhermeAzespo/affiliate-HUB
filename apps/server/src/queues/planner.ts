@@ -116,7 +116,10 @@ export async function runPlannerTick(): Promise<void> {
         db.offer.findMany({
           where: {
             workspaceId: channel.workspaceId,
-            status: settings.autoApproveSearch ? { in: ['approved', 'pending'] } : 'approved',
+            status:
+              settings.autoApproveAll || settings.autoApproveSearch
+                ? { in: ['approved', 'pending'] }
+                : 'approved',
           },
           include: { product: true },
           orderBy: [{ priority: 'desc' }, { dealScore: 'desc' }, { createdAt: 'desc' }],

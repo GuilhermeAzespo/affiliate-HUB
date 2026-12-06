@@ -75,6 +75,7 @@ export const WorkspaceSettingsSchema = z.object({
   disclosure: DisclosureSchema.prefault({}),
   dedupeHours: z.number().int().min(1).max(720).default(24),
   resendAfterDays: z.number().int().min(1).max(365).default(7),
+  autoApproveAll: z.boolean().default(false),
   autoApproveSearch: z.boolean().default(false),
   minDealScoreAutoApprove: z.number().int().min(0).max(100).default(60),
   ownerNumbers: z

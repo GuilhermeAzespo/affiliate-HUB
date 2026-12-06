@@ -7,7 +7,7 @@ import {
   rewriteMirroredText,
   type UrlSpan,
 } from '../domain/mirror.js';
-import { getPlatformAccountContext, ingestProduct } from '../domain/offers.js';
+import { getPlatformAccountContext, ingestProduct, parseWorkspaceSettings } from '../domain/offers.js';
 import { getDb } from '../lib/db.js';
 import { logger } from '../lib/logger.js';
 import { findAdapterForUrl } from '../platforms/registry.js';
@@ -110,7 +110,9 @@ async function processMirrorJob(job: Job<MirrorJobData>): Promise<void> {
       sourceText = rewritten;
     }
 
-    const forceStatus = source.autoApprove && info.price > 0 ? 'approved' : 'pending';
+    const wsSettings = parseWorkspaceSettings(source.workspace.settings);
+    const forceStatus =
+      (source.autoApprove || wsSettings.autoApproveAll) && info.price > 0 ? 'approved' : 'pending';
     const res = await ingestProduct(db, workspaceId, info, 'mirror', {
       sourceId: source.id,
       sourceText,

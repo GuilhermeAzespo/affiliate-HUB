@@ -35,7 +35,9 @@ export interface PlannerSelectionInput {
   settings: Pick<
     WorkspaceSettings,
     'autoApproveSearch' | 'minDealScoreAutoApprove' | 'resendAfterDays' | 'mlMaxPostsPerDay'
-  >;
+  > & {
+    autoApproveAll?: boolean;
+  };
   mlSentToday: number;
   now: Date;
 }
@@ -56,8 +58,8 @@ export function isOfferEligibleForChannel(
   const isApproved = offer.status === 'approved';
   const isAutoApprovable =
     offer.status === 'pending' &&
-    settings.autoApproveSearch &&
-    offer.dealScore >= settings.minDealScoreAutoApprove;
+    (settings.autoApproveAll === true ||
+      (settings.autoApproveSearch && offer.dealScore >= settings.minDealScoreAutoApprove));
 
   if (!isApproved && !isAutoApprovable) {
     return false;

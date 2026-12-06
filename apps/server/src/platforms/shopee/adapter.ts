@@ -1,5 +1,6 @@
 import { getDefaultCache } from '../../lib/cache.js';
 import { getLimiter } from '../../lib/limiters.js';
+import { logger } from '../../lib/logger.js';
 import type {
   ParsedPlatformUrl,
   PlatformAccountContext,
@@ -7,7 +8,7 @@ import type {
   ProductInfo,
   SearchRuleInput,
 } from '../types.js';
-import { shopeeGraphql } from './client.js';
+import { isShopeeSystemError, shopeeGraphql } from './client.js';
 
 export interface ShopeeProductNode {
   itemId: string | number;
@@ -39,6 +40,18 @@ const PRODUCT_OFFER_FIELDS = `
   ratingStar
   commissionRate
   shopName
+`;
+
+const MINIMAL_PRODUCT_OFFER_FIELDS = `
+  itemId
+  shopId
+  productName
+  productLink
+  offerLink
+  imageUrl
+  priceMin
+  priceMax
+  commissionRate
 `;
 
 function getShopeeCreds(ctx: PlatformAccountContext): { appId: string; secret: string } {
@@ -122,12 +135,117 @@ function mapSortType(sort?: string | null, hasKeyword = true): number {
       return 2;
     case 'commission':
       return 5;
-    case 'price_asc':
-      return 3;
     case 'price_desc':
+      return 3;
+    case 'price_asc':
       return 4;
     default:
-      return hasKeyword ? 1 : 5;
+      return hasKeyword ? 2 : 5;
+  }
+}
+
+async function fetchKeywordNodes(
+  ctx: PlatformAccountContext,
+  appId: string,
+  secret: string,
+  rawKeyword: string,
+  sort?: string | null,
+): Promise<ShopeeProductNode[]> {
+  const trimmed = rawKeyword.trim();
+  const sortType = mapSortType(sort, Boolean(trimmed));
+
+  const primaryQuery = (
+    trimmed
+      ? `
+        query {
+          productOfferV2(
+            keyword: ${JSON.stringify(trimmed)},
+            sortType: ${sortType},
+            page: 1,
+            limit: 20
+          ) {
+            nodes {
+              ${PRODUCT_OFFER_FIELDS}
+            }
+          }
+        }
+      `
+      : `
+        query {
+          productOfferV2(
+            listType: 2,
+            sortType: 5,
+            page: 1,
+            limit: 20
+          ) {
+            nodes {
+              ${PRODUCT_OFFER_FIELDS}
+            }
+          }
+        }
+      `
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  try {
+    const data = await runShopeeCall(ctx, () =>
+      shopeeGraphql<{ productOfferV2?: { nodes?: ShopeeProductNode[] } }>(
+        appId,
+        secret,
+        primaryQuery,
+        { fetchImpl: ctx.fetchImpl },
+      ),
+    );
+    return data.productOfferV2?.nodes ?? [];
+  } catch (err) {
+    if (!isShopeeSystemError(err)) {
+      throw err;
+    }
+
+    const fallbackQuery = (
+      trimmed
+        ? `
+          query {
+            productOfferV2(
+              keyword: ${JSON.stringify(trimmed)},
+              listType: 0,
+              page: 1,
+              limit: 10
+            ) {
+              nodes {
+                ${MINIMAL_PRODUCT_OFFER_FIELDS}
+              }
+            }
+          }
+        `
+        : `
+          query {
+            productOfferV2(
+              listType: 0,
+              sortType: 2,
+              page: 1,
+              limit: 10
+            ) {
+              nodes {
+                ${MINIMAL_PRODUCT_OFFER_FIELDS}
+              }
+            }
+          }
+        `
+    )
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const fallbackData = await runShopeeCall(ctx, () =>
+      shopeeGraphql<{ productOfferV2?: { nodes?: ShopeeProductNode[] } }>(
+        appId,
+        secret,
+        fallbackQuery,
+        { fetchImpl: ctx.fetchImpl },
+      ),
+    );
+    return fallbackData.productOfferV2?.nodes ?? [];
   }
 }
 
@@ -200,41 +318,32 @@ export const shopeeAdapter: PlatformAdapter = {
 
   async search(ctx: PlatformAccountContext, rule: SearchRuleInput): Promise<ProductInfo[]> {
     const { appId, secret } = getShopeeCreds(ctx);
-    const keywords = rule.keywords.length > 0 ? rule.keywords.slice(0, 5) : [''];
+    const cleanKeywords = rule.keywords
+      .map((k) => k.trim())
+      .filter(Boolean)
+      .slice(0, 8);
+    const keywords = cleanKeywords.length > 0 ? cleanKeywords : [''];
 
-    const nodesByKeyword = await Promise.all(
-      keywords.map(async (kw) => {
-        const trimmed = kw.trim();
-        const listType = trimmed ? 0 : 1;
-        const sortType = mapSortType(rule.sort, Boolean(trimmed));
-        const query = `
-          query {
-            productOfferV2(
-              keyword: ${JSON.stringify(trimmed)},
-              listType: ${listType},
-              sortType: ${sortType},
-              page: 1,
-              limit: 30
-            ) {
-              nodes {
-                ${PRODUCT_OFFER_FIELDS}
-              }
-            }
-          }
-        `.replace(/\s+/g, ' ').trim();
+    const allNodes: ShopeeProductNode[] = [];
+    const errors: Error[] = [];
 
-        const data = await runShopeeCall(ctx, () =>
-          shopeeGraphql<{ productOfferV2?: { nodes?: ShopeeProductNode[] } }>(appId, secret, query, {
-            fetchImpl: ctx.fetchImpl,
-          }),
-        );
+    for (const kw of keywords) {
+      try {
+        const nodes = await fetchKeywordNodes(ctx, appId, secret, kw, rule.sort);
+        allNodes.push(...nodes);
+      } catch (err) {
+        const wrapped = err instanceof Error ? err : new Error(String(err));
+        errors.push(wrapped);
+        logger.warn({ keyword: kw, err: wrapped.message }, '[Shopee] Falha ao buscar palavra-chave');
+      }
+    }
 
-        return data.productOfferV2?.nodes ?? [];
-      }),
-    );
+    if (allNodes.length === 0 && errors.length > 0) {
+      throw errors[0]!;
+    }
 
     const uniqueMap = new Map<string, ProductInfo>();
-    for (const node of nodesByKeyword.flat()) {
+    for (const node of allNodes) {
       const mapped = mapShopeeNode(node);
       if (!mapped) continue;
 
@@ -334,24 +443,82 @@ export const shopeeAdapter: PlatformAdapter = {
   },
 
   async healthCheck(ctx: PlatformAccountContext): Promise<{ ok: boolean; message: string }> {
+    let appId = '';
+    let secret = '';
     try {
-      const { appId, secret } = getShopeeCreds(ctx);
-      const query = `
+      const creds = getShopeeCreds(ctx);
+      appId = creds.appId;
+      secret = creds.secret;
+    } catch (err) {
+      return { ok: false, message: err instanceof Error ? err.message : String(err) };
+    }
+
+    const q1 = `
+      query {
+        productOfferV2(keyword: "casa", sortType: 2, page: 1, limit: 1) {
+          nodes {
+            itemId
+          }
+        }
+      }
+    `
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    try {
+      await runShopeeCall(ctx, () =>
+        shopeeGraphql(appId, secret, q1, { fetchImpl: ctx.fetchImpl }),
+      );
+      return { ok: true, message: 'Shopee Open API conectada com sucesso' };
+    } catch (err1) {
+      if (!isShopeeSystemError(err1)) {
+        return { ok: false, message: err1 instanceof Error ? err1.message : String(err1) };
+      }
+
+      const q2 = `
         query {
-          productOfferV2(listType: 1, sortType: 5, page: 1, limit: 1) {
+          productOfferV2(listType: 2, sortType: 5, page: 1, limit: 1) {
             nodes {
               itemId
             }
           }
         }
-      `.replace(/\s+/g, ' ').trim();
+      `
+        .replace(/\s+/g, ' ')
+        .trim();
 
-      await runShopeeCall(ctx, () =>
-        shopeeGraphql(appId, secret, query, { fetchImpl: ctx.fetchImpl }),
-      );
-      return { ok: true, message: 'Shopee Open API conectada com sucesso' };
-    } catch (err) {
-      return { ok: false, message: err instanceof Error ? err.message : String(err) };
+      try {
+        await runShopeeCall(ctx, () =>
+          shopeeGraphql(appId, secret, q2, { fetchImpl: ctx.fetchImpl }),
+        );
+        return { ok: true, message: 'Shopee Open API conectada com sucesso' };
+      } catch (err2) {
+        if (isShopeeSystemError(err2)) {
+          const mQuery = `
+            mutation {
+              generateShortLink(input: { originUrl: "https://shopee.com.br" }) {
+                shortLink
+              }
+            }
+          `
+            .replace(/\s+/g, ' ')
+            .trim();
+
+          try {
+            await runShopeeCall(ctx, () =>
+              shopeeGraphql(appId, secret, mQuery, { fetchImpl: ctx.fetchImpl }),
+            );
+            return {
+              ok: false,
+              message:
+                'Credenciais válidas (links curtos funcionando), mas o catálogo productOfferV2 da Shopee está retornando erro [10000] temporário ou aguarda liberação no painel da Shopee.',
+            };
+          } catch {
+            // fallback to original error below
+          }
+        }
+        return { ok: false, message: err1 instanceof Error ? err1.message : String(err1) };
+      }
     }
   },
 };

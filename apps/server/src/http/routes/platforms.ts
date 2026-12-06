@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { getPlatformAccountContext } from '../../domain/offers.js';
-import { encryptJson } from '../../lib/crypto.js';
+import { decryptJson, encryptJson } from '../../lib/crypto.js';
 import { getDb } from '../../lib/db.js';
 import { extractAffiliateParams } from '../../platforms/mercadolivre/adapter.js';
 import { getAdapter } from '../../platforms/registry.js';
@@ -67,10 +67,34 @@ export async function registerPlatformRoutes(app: FastifyInstance): Promise<void
         ...(req.body.config ?? {}),
       };
 
-      const credentialsEnc =
-        req.body.credentials && Object.keys(req.body.credentials).length > 0
-          ? encryptJson(req.body.credentials)
-          : existing?.credentialsEnc ?? null;
+      let existingCreds: Record<string, unknown> = {};
+      if (existing?.credentialsEnc) {
+        try {
+          existingCreds = decryptJson(existing.credentialsEnc);
+        } catch {
+          existingCreds = {};
+        }
+      }
+
+      const cleanedIncoming: Record<string, unknown> = {};
+      if (req.body.credentials) {
+        for (const [k, v] of Object.entries(req.body.credentials)) {
+          if (v == null) continue;
+          if (typeof v === 'string') {
+            const trimmed = v.trim();
+            if (trimmed !== '') cleanedIncoming[k] = trimmed;
+          } else {
+            cleanedIncoming[k] = v;
+          }
+        }
+      }
+
+      const hasNewCredentials = Object.keys(cleanedIncoming).length > 0;
+      const hasNewConfig = Boolean(req.body.config && Object.keys(req.body.config).length > 0);
+
+      const credentialsEnc = hasNewCredentials
+        ? encryptJson({ ...existingCreds, ...cleanedIncoming })
+        : existing?.credentialsEnc ?? null;
 
       const record = await db.platformAccount.upsert({
         where: { workspaceId_platform: { workspaceId, platform } },
@@ -85,6 +109,7 @@ export async function registerPlatformRoutes(app: FastifyInstance): Promise<void
           enabled: req.body.enabled ?? existing?.enabled ?? true,
           config: mergedConfig as never,
           credentialsEnc,
+          ...(hasNewCredentials || hasNewConfig ? { lastError: null } : {}),
         },
       });
 

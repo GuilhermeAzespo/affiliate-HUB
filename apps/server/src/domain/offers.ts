@@ -101,9 +101,11 @@ export async function ingestProduct(
   let targetStatus: OfferStatus = 'pending';
   if (opts.forceStatus) {
     targetStatus = opts.forceStatus;
+  } else if (settings.autoApproveAll && info.price > 0) {
+    targetStatus = 'approved';
   } else if (origin === 'search') {
     targetStatus =
-      settings.autoApproveSearch && deal.score >= settings.minDealScoreAutoApprove
+      settings.autoApproveSearch && info.price > 0 && deal.score >= settings.minDealScoreAutoApprove
         ? 'approved'
         : 'pending';
   } else if (origin === 'converter') {

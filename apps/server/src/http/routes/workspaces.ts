@@ -173,6 +173,13 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
         },
       });
 
+      if (req.body.settings && nextSettings.autoApproveAll) {
+        await db.offer.updateMany({
+          where: { workspaceId: req.params.id, status: 'pending', price: { gt: 0 } },
+          data: { status: 'approved' },
+        });
+      }
+
       return {
         ...updated,
         settings: nextSettings,

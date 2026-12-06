@@ -222,17 +222,61 @@ export async function registerOfferRoutes(app: FastifyInstance): Promise<void> {
         params: z.object({ id: z.string().min(1) }),
         body: z.object({
           action: z.enum(['approve', 'reject']),
-          ids: z.array(z.string().min(1)).min(1).max(200),
+          ids: z.array(z.string().min(1)).min(1).max(500).optional(),
+          allMatching: z.boolean().optional(),
+          filters: z
+            .object({
+              status: OfferStatusSchema.optional(),
+              platform: PlatformSchema.optional(),
+              minScore: z.number().int().min(0).max(100).optional(),
+              search: z.string().optional(),
+            })
+            .optional(),
         }),
       },
     },
-    async (req) => {
-      const status = req.body.action === 'approve' ? 'approved' : 'rejected';
+    async (req, reply) => {
+      const { action, ids, allMatching, filters } = req.body;
+      if ((!ids || ids.length === 0) && allMatching !== true) {
+        return reply
+          .code(400)
+          .send({ error: 'Informe ids ou allMatching: true para ação em massa' });
+      }
+
+      const status = action === 'approve' ? 'approved' : 'rejected';
+
+      const where =
+        ids && ids.length > 0
+          ? {
+              workspaceId: req.params.id,
+              id: { in: ids },
+              status: { not: 'sent' as const },
+              ...(action === 'approve' ? { price: { gt: 0 } } : {}),
+            }
+          : {
+              workspaceId: req.params.id,
+              status:
+                filters?.status && filters.status !== 'sent'
+                  ? filters.status
+                  : ('pending' as const),
+              ...(action === 'approve' ? { price: { gt: 0 } } : {}),
+              ...(filters?.minScore != null && filters.minScore > 0
+                ? { dealScore: { gte: filters.minScore } }
+                : {}),
+              ...(filters?.platform || filters?.search
+                ? {
+                    product: {
+                      ...(filters.platform ? { platform: filters.platform } : {}),
+                      ...(filters.search
+                        ? { title: { contains: filters.search, mode: 'insensitive' as const } }
+                        : {}),
+                    },
+                  }
+                : {}),
+            };
+
       const res = await getDb().offer.updateMany({
-        where: {
-          workspaceId: req.params.id,
-          id: { in: req.body.ids },
-        },
+        where,
         data: { status },
       });
       return { ok: true, count: res.count };
