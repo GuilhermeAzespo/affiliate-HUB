@@ -1,0 +1,254 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { MemoryCacheStore } from '../src/lib/cache.js';
+import {
+  buildAwinFallbackLink,
+  kabumAdapter,
+  mapKabumItem,
+} from '../src/platforms/kabum/adapter.js';
+import {
+  extractAffiliateParams,
+  mercadoLivreAdapter,
+  parseMlProductHtml,
+} from '../src/platforms/mercadolivre/adapter.js';
+import {
+  mapShopeeNode,
+  sanitizeShopeeSubId,
+  shopeeAdapter,
+} from '../src/platforms/shopee/adapter.js';
+import { buildShopeeSignature } from '../src/platforms/shopee/client.js';
+
+const fixturesDir = path.resolve(import.meta.dirname, 'fixtures');
+
+describe('parseUrl das plataformas', () => {
+  it('interpreta múltiplos formatos de URL da Shopee', () => {
+    const p1 = shopeeAdapter.parseUrl(
+      'https://shopee.com.br/Fone-Bluetooth-TWS-i.987654.2345678901?sp_atk=abc',
+    );
+    expect(p1).toEqual({
+      externalId: '2345678901',
+      canonicalUrl: 'https://shopee.com.br/product/987654/2345678901',
+      extra: { shopId: '987654', itemId: '2345678901' },
+    });
+
+    const p2 = shopeeAdapter.parseUrl('https://shopee.com.br/product/112233/9988776655');
+    expect(p2?.externalId).toBe('9988776655');
+
+    const p3 = shopeeAdapter.parseUrl('https://shopee.com.br/lojatech/555666/777888999');
+    expect(p3).toEqual({
+      externalId: '777888999',
+      canonicalUrl: 'https://shopee.com.br/product/555666/777888999',
+      extra: { shopId: '555666', itemId: '777888999' },
+    });
+  });
+
+  it('interpreta URLs da KaBuM!', () => {
+    const k1 = kabumAdapter.parseUrl(
+      'https://www.kabum.com.br/produto/512345/ssd-kingston-nv2-1tb?utm_source=x',
+    );
+    expect(k1).toEqual({
+      externalId: '512345',
+      canonicalUrl: 'https://www.kabum.com.br/produto/512345/ssd-kingston-nv2-1tb',
+    });
+
+    const k2 = kabumAdapter.parseUrl('https://www.kabum.com.br/produto/512345');
+    expect(k2).toEqual({
+      externalId: '512345',
+      canonicalUrl: 'https://www.kabum.com.br/produto/512345',
+    });
+  });
+
+  it('interpreta múltiplos formatos de URL do Mercado Livre e remove query/hash', () => {
+    const m1 = mercadoLivreAdapter.parseUrl(
+      'https://www.mercadolivre.com.br/notebook-gamer/p/MLB27491023?pdp_filters=x#reco',
+    );
+    expect(m1).toEqual({
+      externalId: 'MLB27491023',
+      canonicalUrl: 'https://www.mercadolivre.com.br/notebook-gamer/p/MLB27491023',
+    });
+
+    const m2 = mercadoLivreAdapter.parseUrl(
+      'https://produto.mercadolivre.com.br/MLB-3918273645-ssd-nvme-_JM?matt_word=old',
+    );
+    expect(m2).toEqual({
+      externalId: 'MLB3918273645',
+      canonicalUrl: 'https://produto.mercadolivre.com.br/MLB-3918273645-ssd-nvme-_JM',
+    });
+  });
+});
+
+describe('Shopee adapter', () => {
+  it('calcula assinatura SHA256 exatamente conforme especificação', () => {
+    const sig = buildShopeeSignature('123456', 'mysecret', 1700000000, '{"query":"{a}"}');
+    expect(sig).toBe('8786b11cf666b1a6a2556613110a995df5e302c1e25f2082af4e36fa53a6decc');
+  });
+
+  it('mapeia preço e desconto real (sem usar comissão como desconto e sem dividir >10000 por 100k)', () => {
+    const fixture = JSON.parse(
+      fs.readFileSync(path.join(fixturesDir, 'shopee-offer.json'), 'utf8'),
+    ) as { data: { productOfferV2: { nodes: Array<Record<string, unknown>> } } };
+
+    const [n1, n2] = fixture.data.productOfferV2.nodes;
+    const p1 = mapShopeeNode(n1 as never)!;
+    expect(p1.price).toBe(129.9);
+    expect(p1.platformDiscount).toBe(25);
+    expect(p1.originalPrice).toBe(173.2);
+    expect(p1.commissionRate).toBe(0.12);
+
+    const p2 = mapShopeeNode(n2 as never)!;
+    expect(p2.price).toBe(11500);
+    expect(p2.platformDiscount).toBeNull();
+    expect(p2.originalPrice).toBeNull();
+  });
+
+  it('sanitiza subId e gera link curto com cache', async () => {
+    expect(sanitizeShopeeSubId('grupo_vip-01!')).toBe('grupovip01');
+
+    const cache = new MemoryCacheStore();
+    let calls = 0;
+    const fetchMock: typeof fetch = async () => {
+      calls++;
+      return new Response(
+        JSON.stringify({ data: { generateShortLink: { shortLink: 'https://shope.ee/shortABC' } } }),
+        { status: 200 },
+      );
+    };
+
+    const ctx = {
+      workspaceId: 'ws1',
+      config: {},
+      credentials: { appId: 'app1', secret: 'sec1' },
+      cache,
+      fetchImpl: fetchMock,
+      skipRateLimit: true,
+    };
+
+    const l1 = await shopeeAdapter.buildAffiliateLink(
+      ctx,
+      'https://shopee.com.br/product/1/2',
+      { subId: 'grupo-vip_01' },
+    );
+    const l2 = await shopeeAdapter.buildAffiliateLink(
+      ctx,
+      'https://shopee.com.br/product/1/2',
+      { subId: 'grupo-vip_01' },
+    );
+
+    expect(l1).toBe('https://shope.ee/shortABC');
+    expect(l2).toBe('https://shope.ee/shortABC');
+    expect(calls).toBe(1);
+  });
+});
+
+describe('KaBuM! / AWIN adapter', () => {
+  it('mapeia catálogo KaBuM dando prioridade ao preço PIX e filtrando indisponíveis', () => {
+    const fixture = JSON.parse(
+      fs.readFileSync(path.join(fixturesDir, 'kabum-catalog.json'), 'utf8'),
+    ) as { data: Array<Record<string, unknown>> };
+
+    const p1 = mapKabumItem(fixture.data[0] as never)!;
+    expect(p1.externalId).toBe('512345');
+    expect(p1.price).toBe(379.9);
+    expect(p1.originalPrice).toBe(529.9);
+    expect(p1.platformDiscount).toBe(28);
+    expect(p1.extra?.pix).toBe(true);
+
+    expect(mapKabumItem(fixture.data[1] as never)).toBeNull();
+  });
+
+  it('gera link AWIN fallback cread.php corretamente', () => {
+    const link = buildAwinFallbackLink(
+      '3043887',
+      'https://www.kabum.com.br/produto/512345/ssd-kingston-nv2-1tb',
+      'grupo_tech',
+    );
+    const u = new URL(link);
+    expect(u.origin + u.pathname).toBe('https://www.awin1.com/cread.php');
+    expect(u.searchParams.get('awinmid')).toBe('17729');
+    expect(u.searchParams.get('awinaffid')).toBe('3043887');
+    expect(u.searchParams.get('clickref')).toBe('grupo_tech');
+    expect(u.searchParams.get('ued')).toBe(
+      'https://www.kabum.com.br/produto/512345/ssd-kingston-nv2-1tb',
+    );
+  });
+});
+
+describe('Mercado Livre adapter (anti-ban)', () => {
+  it('extrai matt_word e matt_tool de um link meli.la expandido', async () => {
+    const fetchMock: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === 'https://meli.la/2abcDEF') {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            Location:
+              'https://www.mercadolivre.com.br/p/MLB123456?matt_word=minhatag&matt_tool=987654',
+          },
+        });
+      }
+      return new Response('<html></html>', { status: 200 });
+    };
+
+    const params = await extractAffiliateParams('https://meli.la/2abcDEF', {
+      cache: new MemoryCacheStore(),
+      fetchImpl: fetchMock,
+    });
+
+    expect(params.mattWord).toBe('minhatag');
+    expect(params.mattTool).toBe('987654');
+  });
+
+  it('monta link ML com URL canônica + matt_word e matt_tool', async () => {
+    const link = await mercadoLivreAdapter.buildAffiliateLink(
+      {
+        workspaceId: 'ws1',
+        config: { mattWord: 'minhatag', mattTool: '987654' },
+        credentials: {},
+      },
+      'https://www.mercadolivre.com.br/notebook/p/MLB27491023?foo=bar#hash',
+      { subId: 'ignored' },
+    );
+    expect(link).toBe(
+      'https://www.mercadolivre.com.br/notebook/p/MLB27491023?matt_word=minhatag&matt_tool=987654',
+    );
+  });
+
+  it('extrai produto de HTML via JSON-LD + original_price', () => {
+    const html = fs.readFileSync(path.join(fixturesDir, 'ml-product.html'), 'utf8');
+    const info = parseMlProductHtml(
+      html,
+      'MLB27491023',
+      'https://www.mercadolivre.com.br/notebook/p/MLB27491023',
+    )!;
+    expect(info.title).toBe('Notebook Gamer RTX 4060 16GB 512GB');
+    expect(info.price).toBe(5499);
+    expect(info.originalPrice).toBe(6999);
+    expect(info.platformDiscount).toBe(21);
+  });
+
+  it('para imediatamente e degrada para info parcial em 403/captcha (sem retry)', async () => {
+    let calls = 0;
+    const fetchMock: typeof fetch = async () => {
+      calls++;
+      return new Response('Access denied captcha', { status: 403 });
+    };
+
+    const info = await mercadoLivreAdapter.resolveProduct(
+      {
+        workspaceId: 'ws1',
+        config: {},
+        credentials: {},
+        cache: new MemoryCacheStore(),
+        fetchImpl: fetchMock,
+        skipRateLimit: true,
+      },
+      'https://www.mercadolivre.com.br/ssd-kingston-1tb/p/MLB12345',
+    );
+
+    expect(calls).toBe(1);
+    expect(info?.extra?.partial).toBe(true);
+    expect(info?.extra?.blocked).toBe(true);
+    expect(info?.title).toContain('ssd kingston 1tb');
+  });
+});

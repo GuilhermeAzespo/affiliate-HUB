@@ -1,0 +1,38 @@
+{
+  "data": {
+    "productOfferV2": {
+      "nodes": [
+        {
+          "itemId": "2345678901",
+          "shopId": "987654",
+          "productName": "Fone Bluetooth TWS Cancelamento Ruído",
+          "productLink": "https://shopee.com.br/product/987654/2345678901",
+          "offerLink": "https://shope.ee/offer123",
+          "imageUrl": "https://cf.shopee.com.br/file/fone.jpg",
+          "priceMin": "129.90",
+          "priceMax": "149.90",
+          "priceDiscountRate": 25,
+          "sales": 1540,
+          "ratingStar": "4.8",
+          "commissionRate": "0.12",
+          "shopName": "Loja Oficial Tech"
+        },
+        {
+          "itemId": "9988776655",
+          "shopId": "112233",
+          "productName": "Smartphone Premium 512GB",
+          "productLink": "https://shopee.com.br/product/112233/9988776655",
+          "offerLink": "https://shope.ee/offer999",
+          "imageUrl": "https://cf.shopee.com.br/file/phone.jpg",
+          "priceMin": "11500.00",
+          "priceMax": "11500.00",
+          "priceDiscountRate": 0,
+          "sales": 40,
+          "ratingStar": "4.9",
+          "commissionRate": "0.03",
+          "shopName": "Mega Store"
+        }
+      ]
+    }
+  }
+}

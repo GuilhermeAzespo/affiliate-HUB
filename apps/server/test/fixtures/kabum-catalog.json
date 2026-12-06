@@ -1,0 +1,29 @@
+{
+  "data": [
+    {
+      "id": "512345",
+      "attributes": {
+        "title": "SSD Kingston NV2 1TB NVMe M.2",
+        "price": "450.00",
+        "price_with_discount": "379.90",
+        "old_price": "529.90",
+        "discount_percentage": 28,
+        "product_link": "ssd-kingston-nv2-1tb-nvme",
+        "available": true,
+        "photos": {
+          "g": ["https://images.kabum.com.br/produtos/fotos/512345/ssd_g.jpg"]
+        },
+        "menu": "Hardware/SSD"
+      }
+    },
+    {
+      "id": "999999",
+      "attributes": {
+        "title": "Produto Indisponível",
+        "price": "100.00",
+        "available": false,
+        "product_link": "indisponivel"
+      }
+    }
+  ]
+}
