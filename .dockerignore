@@ -5,6 +5,7 @@ node_modules
 .env
 .env.*
 !.env.example
+Github
 data
 auth_state
 coverage
