@@ -1,8 +1,8 @@
 import { PLATFORM_NAMES, type Platform } from '@ahub/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Play, Plus, ShieldAlert, Trash2 } from 'lucide-react';
+import { Clock, Edit3, Play, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { api, ApiError } from '../../lib/api.js';
+import { api, ApiError, type SearchRuleItem } from '../../lib/api.js';
 import { Badge } from '../ui/Badge.js';
 import { Button } from '../ui/Button.js';
 import { Card } from '../ui/Card.js';
@@ -38,6 +38,7 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
   const { notify } = useToast();
   const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingRule, setEditingRule] = useState<SearchRuleItem | null>(null);
 
   const [name, setName] = useState('');
   const [platform, setPlatform] = useState<Platform>('shopee');
@@ -52,34 +53,66 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
     queryFn: () => api.searchRules.list(workspaceId),
   });
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      api.searchRules.create(workspaceId, {
+  function openCreateModal() {
+    setEditingRule(null);
+    setName('');
+    setPlatform('shopee');
+    setKeywordsText('');
+    setMinDiscount('');
+    setMinPrice('');
+    setMaxPrice('');
+    setIntervalMinutes('180');
+    setModalOpen(true);
+  }
+
+  function openEditModal(rule: SearchRuleItem) {
+    setEditingRule(rule);
+    setName(rule.name);
+    setPlatform(rule.platform);
+    setKeywordsText(rule.keywords.join(', '));
+    setMinDiscount(rule.minDiscount != null ? String(rule.minDiscount) : '');
+    setMinPrice(rule.minPrice != null ? String(rule.minPrice) : '');
+    setMaxPrice(rule.maxPrice != null ? String(rule.maxPrice) : '');
+    setIntervalMinutes(String(rule.intervalMinutes));
+    setModalOpen(true);
+  }
+
+  const saveMutation = useMutation({
+    mutationFn: () => {
+      const payload = {
         name: name.trim(),
         platform,
         keywords: keywordsText
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean),
-        minDiscount: minDiscount ? Number(minDiscount) : null,
-        minPrice: minPrice ? Number(minPrice) : null,
-        maxPrice: maxPrice ? Number(maxPrice) : null,
+        minDiscount: minDiscount.trim() ? Number(minDiscount) : null,
+        minPrice: minPrice.trim() ? Number(minPrice) : null,
+        maxPrice: maxPrice.trim() ? Number(maxPrice) : null,
+        intervalMinutes: Number(intervalMinutes) || 180,
+      };
+
+      if (editingRule) {
+        return api.searchRules.update(workspaceId, editingRule.id, payload);
+      }
+
+      return api.searchRules.create(workspaceId, {
+        ...payload,
         minRating: null,
         minSales: null,
         minCommission: null,
         sort: null,
-        intervalMinutes: Number(intervalMinutes) || 180,
         enabled: true,
-      }),
+      });
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['search-rules', workspaceId] });
       setModalOpen(false);
-      setName('');
-      setKeywordsText('');
-      notify('Regra de busca criada!', 'success');
+      setEditingRule(null);
+      notify(editingRule ? 'Regra atualizada!' : 'Regra de busca criada!', 'success');
     },
     onError: (err) => {
-      notify(err instanceof ApiError ? err.message : 'Erro ao criar regra', 'error');
+      notify(err instanceof ApiError ? err.message : 'Erro ao salvar regra', 'error');
     },
   });
 
@@ -97,6 +130,16 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
     onError: (err) => notify(err instanceof ApiError ? err.message : 'Erro ao rodar regra', 'error'),
   });
 
+  const runAllMutation = useMutation({
+    mutationFn: async () => {
+      const activeRules = rules.filter((r) => r.enabled);
+      await Promise.all(activeRules.map((r) => api.searchRules.run(workspaceId, r.id)));
+      return activeRules.length;
+    },
+    onSuccess: (count) => notify(`${count} regra(s) ativa(s) enfileirada(s)!`, 'success'),
+    onError: (err) => notify(err instanceof ApiError ? err.message : 'Erro ao rodar regras', 'error'),
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (rid: string) => api.searchRules.delete(workspaceId, rid),
     onSuccess: () => {
@@ -108,8 +151,10 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
-    createMutation.mutate();
+    saveMutation.mutate();
   }
+
+  const activeCount = rules.filter((r) => r.enabled).length;
 
   return (
     <div className="space-y-4">
@@ -125,12 +170,27 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-zinc-200">Regras de Busca Automática</h2>
-        <Button onClick={() => setModalOpen(true)}>
-          <Plus className="h-4 w-4" />
-          <span>Nova Regra</span>
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-zinc-200">
+          Regras de Busca Automática ({rules.length})
+        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          {activeCount > 0 && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={runAllMutation.isPending}
+              onClick={() => runAllMutation.mutate()}
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>Rodar todas ativas ({activeCount})</span>
+            </Button>
+          )}
+          <Button onClick={openCreateModal}>
+            <Plus className="h-4 w-4" />
+            <span>Nova Regra</span>
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (
@@ -140,79 +200,138 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
           Nenhuma regra configurada. Crie uma regra para Shopee ou KaBuM!.
         </Card>
       ) : (
-        <div className="space-y-3">
+        <div className="grid gap-4 lg:grid-cols-2">
           {rules.map((rule) => (
-            <Card key={rule.id} className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-zinc-100">{rule.name}</span>
-                  <Badge tone="violet">
-                    {PLATFORM_NAMES[rule.platform] ?? rule.platform}
-                  </Badge>
-                  <Badge tone={rule.enabled ? 'green' : 'neutral'}>
-                    {rule.enabled ? 'Ativa' : 'Pausada'}
-                  </Badge>
+            <Card key={rule.id} className="flex h-full flex-col justify-between gap-4 p-5">
+              {/* Cabeçalho do card */}
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <h3 className="truncate text-base font-semibold text-zinc-100" title={rule.name}>
+                      {rule.name}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge tone="violet">
+                        {PLATFORM_NAMES[rule.platform] ?? rule.platform}
+                      </Badge>
+                      <Badge tone={rule.enabled ? 'green' : 'neutral'}>
+                        {rule.enabled ? 'Ativa' : 'Pausada'}
+                      </Badge>
+                      <Badge tone="neutral">A cada {rule.intervalMinutes} min</Badge>
+                      {rule.minDiscount != null && (
+                        <Badge tone="amber">Desc. ≥ {rule.minDiscount}%</Badge>
+                      )}
+                      {(rule.minPrice != null || rule.maxPrice != null) && (
+                        <Badge tone="neutral">
+                          R$ {rule.minPrice ?? 0}–{rule.maxPrice ?? '∞'}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                  <div className="shrink-0 pt-0.5">
+                    <Toggle
+                      checked={rule.enabled}
+                      onChange={(enabled) => toggleMutation.mutate({ rid: rule.id, enabled })}
+                    />
+                  </div>
                 </div>
-                <div className="text-xs text-zinc-400">
-                  Keywords: {rule.keywords.length > 0 ? rule.keywords.join(', ') : '(Em alta)'} ·
-                  A cada {rule.intervalMinutes} min
-                  {rule.minDiscount != null ? ` · Desc. mín: ${rule.minDiscount}%` : ''}
-                  {rule.lastRunAt
-                    ? ` · Última execução: ${new Date(rule.lastRunAt).toLocaleString('pt-BR')}`
-                    : ''}
-                </div>
+
+                {/* Keywords em chips */}
+                {rule.keywords.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {rule.keywords.map((kw) => (
+                      <span
+                        key={kw}
+                        className="inline-flex items-center rounded-md border border-zinc-800 bg-zinc-950/90 px-2.5 py-1 text-xs text-zinc-300"
+                      >
+                        {kw}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-xs italic text-zinc-500">
+                    Busca geral (ofertas em alta da plataforma)
+                  </div>
+                )}
               </div>
 
-              <div className="flex items-center gap-2">
-                <Toggle
-                  checked={rule.enabled}
-                  onChange={(enabled) => toggleMutation.mutate({ rid: rule.id, enabled })}
-                />
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={runMutation.isPending}
-                  onClick={() => runMutation.mutate(rule.id)}
-                >
-                  <Play className="h-3.5 w-3.5" />
-                  <span>Rodar agora</span>
-                </Button>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  onClick={() => deleteMutation.mutate(rule.id)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </Button>
+              {/* Rodapé do card */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-3">
+                <div className="flex items-center gap-1.5 whitespace-nowrap text-xs text-zinc-500">
+                  <Clock className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {rule.lastRunAt
+                      ? `Última: ${new Date(rule.lastRunAt).toLocaleString('pt-BR', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}`
+                      : 'Ainda não executada'}
+                  </span>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button size="sm" variant="secondary" onClick={() => openEditModal(rule)}>
+                    <Edit3 className="h-3.5 w-3.5" />
+                    <span>Editar</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={runMutation.isPending}
+                    onClick={() => runMutation.mutate(rule.id)}
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    <span>Rodar agora</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    title="Remover regra"
+                    onClick={() => deleteMutation.mutate(rule.id)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
               </div>
             </Card>
           ))}
         </div>
       )}
 
-      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Nova Regra de Busca">
+      <Modal
+        open={modalOpen}
+        onClose={() => {
+          setModalOpen(false);
+          setEditingRule(null);
+        }}
+        title={editingRule ? 'Editar Regra de Busca' : 'Nova Regra de Busca'}
+      >
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <span className="text-xs font-medium text-zinc-400">Modelos rápidos:</span>
-            <div className="flex flex-wrap gap-1.5">
-              {SEARCH_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() => {
-                    setName(preset.name);
-                    setKeywordsText(preset.keywords);
-                  }}
-                  className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 transition hover:border-violet-500/60 hover:bg-violet-500/10"
-                >
-                  {preset.label}
-                </button>
-              ))}
+          {!editingRule && (
+            <div className="space-y-1.5">
+              <span className="text-xs font-medium text-zinc-400">Modelos rápidos:</span>
+              <div className="flex flex-wrap gap-1.5">
+                {SEARCH_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setName(preset.name);
+                      setKeywordsText(preset.keywords);
+                    }}
+                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 transition hover:border-violet-500/60 hover:bg-violet-500/10"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
           <Input
             label="Nome da regra"
-            placeholder="Ex: SSDs e Placas de Vídeo"
+            placeholder="Ex: Casa - Cozinha & Mesa"
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
@@ -230,7 +349,7 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
           </Select>
           <Input
             label="Palavras-chave (separadas por vírgula)"
-            placeholder="Ex: ssd nvme, rtx 4060, monitor 144hz"
+            placeholder="Ex: air fryer, cafeteira eletrica, jogo de panelas"
             value={keywordsText}
             onChange={(e) => setKeywordsText(e.target.value)}
           />
@@ -266,11 +385,22 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
             />
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setModalOpen(false);
+                setEditingRule(null);
+              }}
+            >
               Cancelar
             </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
-              {createMutation.isPending ? 'Criando...' : 'Criar Regra'}
+            <Button type="submit" disabled={saveMutation.isPending}>
+              {saveMutation.isPending
+                ? 'Salvando...'
+                : editingRule
+                  ? 'Salvar Alterações'
+                  : 'Criar Regra'}
             </Button>
           </div>
         </form>

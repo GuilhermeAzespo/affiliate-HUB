@@ -87,13 +87,13 @@ export function WorkspacesPage() {
             <Card key={ws.id} className="flex flex-col justify-between gap-4">
               <div>
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <span
-                      className="h-3.5 w-3.5 rounded-full"
+                      className="h-3.5 w-3.5 shrink-0 rounded-full"
                       style={{ backgroundColor: ws.color }}
                     />
-                    <div>
-                      <h2 className="font-semibold text-zinc-100">{ws.name}</h2>
+                    <div className="min-w-0">
+                      <h2 className="truncate font-semibold text-zinc-100">{ws.name}</h2>
                       <div className="text-xs text-zinc-500">/{ws.slug}</div>
                     </div>
                   </div>

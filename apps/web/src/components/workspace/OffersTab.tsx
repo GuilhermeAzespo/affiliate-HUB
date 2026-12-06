@@ -12,6 +12,8 @@ import {
   CheckCheck,
   Edit3,
   ExternalLink,
+  LayoutGrid,
+  List,
   Search,
   Send,
   Sparkles,
@@ -67,6 +69,7 @@ export function OffersTab({
   const [minScore, setMinScore] = useState(0);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [confirmBulkAll, setConfirmBulkAll] = useState<'approve' | 'reject' | null>(null);
 
@@ -88,7 +91,7 @@ export function OffersTab({
         minScore,
         search: search.trim() || undefined,
         page,
-        limit: 20,
+        limit: 24,
       }),
   });
 
@@ -308,6 +311,34 @@ export function OffersTab({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                title="Visualização em grade"
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
+                  viewMode === 'grid'
+                    ? 'bg-violet-600/20 text-violet-300'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span>Grade</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                title="Visualização em lista"
+                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
+                  viewMode === 'list'
+                    ? 'bg-violet-600/20 text-violet-300'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <List className="h-3.5 w-3.5" />
+                <span>Lista</span>
+              </button>
+            </div>
             <Button
               size="sm"
               variant="success"
@@ -358,7 +389,7 @@ export function OffersTab({
         )}
       </Card>
 
-      {/* Lista */}
+      {/* Lista / Grade */}
       {isLoading ? (
         <div className="py-8 text-center text-sm text-zinc-400">Carregando ofertas...</div>
       ) : offers.length === 0 ? (
@@ -366,6 +397,159 @@ export function OffersTab({
           <Search className="mx-auto mb-2 h-8 w-8 text-zinc-600" />
           <p className="text-sm text-zinc-400">Nenhuma oferta encontrada com esses filtros.</p>
         </Card>
+      ) : viewMode === 'grid' ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {offers.map((offer) => {
+            const checked = selectedIds.includes(offer.id);
+            const effectiveDiscount = offer.realDiscount ?? offer.platformDiscount;
+
+            return (
+              <Card key={offer.id} className="flex h-full flex-col justify-between gap-3 p-4">
+                <div className="space-y-3">
+                  {/* Topo: checkbox + badges + ver loja */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleSelect(offer.id)}
+                        className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-violet-600"
+                      />
+                      <Badge tone="violet">
+                        {PLATFORM_NAMES[offer.product.platform] ?? offer.product.platform}
+                      </Badge>
+                      <Badge
+                        tone={
+                          offer.status === 'approved'
+                            ? 'green'
+                            : offer.status === 'rejected' || offer.status === 'failed'
+                              ? 'red'
+                              : offer.status === 'sent'
+                                ? 'blue'
+                                : 'amber'
+                        }
+                      >
+                        {STATUS_LABELS[offer.status]}
+                      </Badge>
+                      <Badge
+                        tone={
+                          offer.dealScore >= 70
+                            ? 'green'
+                            : offer.dealScore >= 40
+                              ? 'amber'
+                              : 'neutral'
+                        }
+                      >
+                        Score {offer.dealScore}
+                      </Badge>
+                    </div>
+                    <a
+                      href={offer.baseUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Abrir na loja"
+                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-zinc-400 hover:text-zinc-200"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+
+                  {/* Imagem */}
+                  <div className="relative flex h-44 w-full items-center justify-center overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
+                    {offer.product.imageUrl ? (
+                      <img
+                        src={offer.product.imageUrl}
+                        alt={offer.product.title}
+                        className="h-full w-full object-contain p-2"
+                      />
+                    ) : (
+                      <span className="text-xs text-zinc-600">Sem foto</span>
+                    )}
+                    {effectiveDiscount != null && effectiveDiscount > 0 && (
+                      <div className="absolute right-2 top-2">
+                        <Badge tone="green">{effectiveDiscount}% OFF</Badge>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Título */}
+                  <Link
+                    to={`/products/${offer.product.id}`}
+                    title={offer.product.title}
+                    className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold text-zinc-100 hover:text-violet-300"
+                  >
+                    {offer.product.title}
+                  </Link>
+
+                  {/* Preço e flags */}
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      {offer.price > 0 ? (
+                        <span className="text-base font-bold text-emerald-400">
+                          {formatBrl(offer.price)}
+                        </span>
+                      ) : (
+                        <span className="text-xs font-medium text-amber-400">
+                          Sem preço (edite antes de enviar)
+                        </span>
+                      )}
+                      {offer.originalPrice != null && offer.originalPrice > offer.price && (
+                        <span className="text-xs text-zinc-500 line-through">
+                          {formatBrl(offer.originalPrice)}
+                        </span>
+                      )}
+                      {offer.coupon && <Badge tone="amber">Cupom: {offer.coupon}</Badge>}
+                    </div>
+                    {offer.dealFlags.length > 0 && (
+                      <div className="flex flex-wrap gap-1">{offer.dealFlags.map(flagBadge)}</div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Ações */}
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-zinc-800/80 pt-3">
+                  {offer.status !== 'approved' && offer.status !== 'sent' && (
+                    <Button
+                      size="sm"
+                      variant="success"
+                      onClick={() =>
+                        patchMutation.mutate({ oid: offer.id, body: { status: 'approved' } })
+                      }
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      <span>Aprovar</span>
+                    </Button>
+                  )}
+                  {offer.status !== 'rejected' && offer.status !== 'sent' && (
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() =>
+                        patchMutation.mutate({ oid: offer.id, body: { status: 'rejected' } })
+                      }
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>Rejeitar</span>
+                    </Button>
+                  )}
+                  <Button size="sm" variant="secondary" onClick={() => openEdit(offer)}>
+                    <Edit3 className="h-3.5 w-3.5" />
+                    <span>Editar</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={offer.price <= 0 || activeChannels.length === 0}
+                    onClick={() => openSendNow(offer)}
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>Enviar</span>
+                  </Button>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
       ) : (
         <div className="space-y-3">
           {offers.map((offer) => {
@@ -419,10 +603,10 @@ export function OffersTab({
                       {offer.dealFlags.map(flagBadge)}
                     </div>
 
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <div className="flex items-start justify-between gap-3">
                       <Link
                         to={`/products/${offer.product.id}`}
-                        className="font-semibold text-zinc-100 hover:text-violet-300"
+                        className="line-clamp-2 font-semibold text-zinc-100 hover:text-violet-300"
                       >
                         {offer.product.title}
                       </Link>
@@ -430,7 +614,7 @@ export function OffersTab({
                         href={offer.baseUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-zinc-200"
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-zinc-400 hover:text-zinc-200"
                       >
                         <span>Ver loja</span>
                         <ExternalLink className="h-3 w-3" />

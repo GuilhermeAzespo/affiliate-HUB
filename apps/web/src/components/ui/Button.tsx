@@ -35,7 +35,7 @@ export function Button({
     <button
       disabled={disabled}
       className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded-lg border font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-violet-500/50 disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-violet-500/50 disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:shrink-0',
         variantClasses[variant],
         sizeClasses[size],
         className,

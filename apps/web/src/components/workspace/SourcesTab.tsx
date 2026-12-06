@@ -195,9 +195,9 @@ export function SourcesTab({ workspaceId }: { workspaceId: string }) {
               key={src.id}
               className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
             >
-              <div className="space-y-1.5">
+              <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-zinc-100">{src.name}</span>
+                  <span className="truncate font-semibold text-zinc-100">{src.name}</span>
                   <Badge tone={src.type === 'whatsapp_group' ? 'green' : 'blue'}>
                     {src.type === 'whatsapp_group' ? 'WhatsApp' : 'Telegram'}
                   </Badge>
@@ -205,14 +205,14 @@ export function SourcesTab({ workspaceId }: { workspaceId: string }) {
                   {src.autoApprove && <Badge tone="amber">Auto-aprovar</Badge>}
                 </div>
                 <div className="text-xs text-zinc-400">
-                  ID: <code>{src.externalId}</code> · Links extras:{' '}
+                  ID: <code className="break-all">{src.externalId}</code> · Links extras:{' '}
                   {src.filters.unsupportedLinks === 'remove_link'
                     ? 'Remover da mensagem'
                     : 'Descartar mensagem'}
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <Toggle
                   checked={src.active}
                   onChange={(active) =>

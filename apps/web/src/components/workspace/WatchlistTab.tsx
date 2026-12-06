@@ -104,19 +104,19 @@ export function WatchlistTab({ workspaceId }: { workspaceId: string }) {
               key={item.id}
               className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
             >
-              <div className="flex items-center gap-3">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
                 {item.product.imageUrl && (
                   <img
                     src={item.product.imageUrl}
                     alt={item.product.title}
-                    className="h-14 w-14 rounded-lg border border-zinc-800 object-cover"
+                    className="h-14 w-14 shrink-0 rounded-lg border border-zinc-800 object-cover"
                   />
                 )}
-                <div className="space-y-1">
+                <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       to={`/products/${item.product.id}`}
-                      className="font-semibold text-zinc-100 hover:text-violet-300"
+                      className="line-clamp-1 font-semibold text-zinc-100 hover:text-violet-300"
                     >
                       {item.product.title}
                     </Link>
@@ -136,7 +136,7 @@ export function WatchlistTab({ workspaceId }: { workspaceId: string }) {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2">
                 <Toggle
                   checked={item.active}
                   onChange={(active) => toggleMutation.mutate({ wid: item.id, active })}

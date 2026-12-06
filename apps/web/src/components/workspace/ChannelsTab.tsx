@@ -217,9 +217,9 @@ export function ChannelsTab({ workspaceId }: { workspaceId: string }) {
             const win = ch.schedule.windows[0];
             return (
               <Card key={ch.id} className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-1.5">
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-zinc-100">{ch.name}</span>
+                    <span className="truncate font-semibold text-zinc-100">{ch.name}</span>
                     <Badge tone={ch.type === 'whatsapp_group' ? 'green' : 'blue'}>
                       {ch.type === 'whatsapp_group' ? 'WhatsApp' : 'Telegram'}
                     </Badge>
@@ -228,14 +228,21 @@ export function ChannelsTab({ workspaceId }: { workspaceId: string }) {
                     </Badge>
                     {isAdmin === false && <Badge tone="amber">Não é admin</Badge>}
                   </div>
-                  <div className="text-xs text-zinc-400">
-                    Intervalo: {ch.schedule.minIntervalMinutes} min (+0–{ch.schedule.jitterMinutes} min) ·
-                    Máx/dia: {ch.schedule.maxPerDay} · Score mín.: {ch.schedule.minDealScore}
-                    {win ? ` · Janela: ${win.start}–${win.end}` : ''}
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+                    <span className="whitespace-nowrap">
+                      Intervalo: {ch.schedule.minIntervalMinutes} min (+0–{ch.schedule.jitterMinutes} min)
+                    </span>
+                    <span className="whitespace-nowrap">Máx/dia: {ch.schedule.maxPerDay}</span>
+                    <span className="whitespace-nowrap">Score mín.: {ch.schedule.minDealScore}</span>
+                    {win && (
+                      <span className="whitespace-nowrap">
+                        Janela: {win.start}–{win.end}
+                      </span>
+                    )}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <Toggle
                     checked={ch.active}
                     onChange={(active) =>

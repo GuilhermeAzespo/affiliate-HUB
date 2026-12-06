@@ -12,19 +12,25 @@ import { useToast } from '../ui/Toast.js';
 function PlatformStatusMeta({ acc }: { acc?: PlatformSummary }) {
   if (!acc) return <Badge tone="neutral">Não configurada</Badge>;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {acc.hasCredentials && (
-        <Badge tone="green">
-          <KeyRound className="h-3 w-3" />
-          <span>Credenciais salvas</span>
-        </Badge>
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {acc.hasCredentials && (
+          <Badge tone="green">
+            <KeyRound className="h-3 w-3" />
+            <span>Credenciais salvas</span>
+          </Badge>
+        )}
+        {acc.lastCheckAt && (
+          <span className="text-[11px] text-zinc-500">
+            Último teste: {new Date(acc.lastCheckAt).toLocaleString('pt-BR')}
+          </span>
+        )}
+      </div>
+      {acc.lastError && (
+        <div className="break-words rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-300">
+          {acc.lastError}
+        </div>
       )}
-      {acc.lastCheckAt && (
-        <span className="text-[11px] text-zinc-500">
-          Último teste: {new Date(acc.lastCheckAt).toLocaleString('pt-BR')}
-        </span>
-      )}
-      {acc.lastError && <Badge tone="red">{acc.lastError}</Badge>}
     </div>
   );
 }
