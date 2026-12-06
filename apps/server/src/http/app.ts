@@ -13,14 +13,17 @@ import {
 import { getDb } from '../lib/db.js';
 import { logger } from '../lib/logger.js';
 import { getRedis } from '../lib/redis.js';
+import { registerAnalyticsRoutes } from './routes/analytics.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerChannelRoutes } from './routes/channels.js';
 import { registerGlobalRoutes } from './routes/global.js';
 import { registerOfferRoutes } from './routes/offers.js';
 import { registerPlatformRoutes } from './routes/platforms.js';
+import { registerRedirectRoutes } from './routes/redirect.js';
 import { registerSearchRuleRoutes } from './routes/searchRules.js';
 import { registerSourceRoutes } from './routes/sources.js';
 import { registerTelegramRoutes } from './routes/telegram.js';
+import { registerWatchlistRoutes } from './routes/watchlist.js';
 import { registerWhatsappRoutes } from './routes/whatsapp.js';
 import { registerWorkspaceRoutes } from './routes/workspaces.js';
 import { registerWsRoutes } from './ws.js';
@@ -59,6 +62,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     }
   });
 
+  await registerRedirectRoutes(app);
   await registerAuthRoutes(app);
   await registerWorkspaceRoutes(app);
   await registerPlatformRoutes(app);
@@ -67,7 +71,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   await registerChannelRoutes(app);
   await registerSourceRoutes(app);
   await registerOfferRoutes(app);
+  await registerWatchlistRoutes(app);
   await registerTelegramRoutes(app);
+  await registerAnalyticsRoutes(app);
   await registerGlobalRoutes(app);
   await registerWsRoutes(app);
 
@@ -87,7 +93,11 @@ export async function buildApp(): Promise<FastifyInstance> {
     });
 
     app.setNotFoundHandler((req, reply) => {
-      if (req.url.startsWith('/api') || req.url.startsWith('/ws')) {
+      if (
+        req.url.startsWith('/api') ||
+        req.url.startsWith('/ws') ||
+        req.url.startsWith('/r/')
+      ) {
         return reply.code(404).send({ error: 'Rota não encontrada' });
       }
       return reply.sendFile('index.html');

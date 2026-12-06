@@ -1,0 +1,17 @@
+{
+  "aliexpress_affiliate_link_generate_response": {
+    "resp_result": {
+      "resp_code": 200,
+      "resp_msg": "success",
+      "result": {
+        "promotion_links": {
+          "promotion_link": [
+            {
+              "promotion_link": "https://s.click.aliexpress.com/e/_DmMock123"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

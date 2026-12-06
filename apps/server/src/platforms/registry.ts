@@ -1,7 +1,10 @@
 import type { Platform } from '@ahub/shared';
 import type { CacheStore } from '../lib/cache.js';
 import { expandUrl, type FetchLike } from '../lib/http.js';
+import { aliExpressAdapter } from './aliexpress/adapter.js';
+import { amazonAdapter } from './amazon/adapter.js';
 import { kabumAdapter } from './kabum/adapter.js';
+import { magaluAdapter } from './magalu/adapter.js';
 import { mercadoLivreAdapter } from './mercadolivre/adapter.js';
 import { shopeeAdapter } from './shopee/adapter.js';
 import type { PlatformAdapter } from './types.js';
@@ -10,6 +13,9 @@ const ADAPTERS: Partial<Record<Platform, PlatformAdapter>> = {
   shopee: shopeeAdapter,
   kabum: kabumAdapter,
   mercadolivre: mercadoLivreAdapter,
+  amazon: amazonAdapter,
+  magalu: magaluAdapter,
+  aliexpress: aliExpressAdapter,
 };
 
 const SHORTENER_HOSTS = new Set([

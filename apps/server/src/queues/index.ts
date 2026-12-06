@@ -1,3 +1,4 @@
+import { startCommissionsWorker, stopCommissionsWorker } from './commissions.js';
 import { startDiscoverWorker, stopDiscoverWorker } from './discover.js';
 import { startMaintenanceWorker, stopMaintenanceWorker } from './maintenance.js';
 import { startMirrorWorker, stopMirrorWorker } from './mirror.js';
@@ -10,6 +11,7 @@ export async function startAllQueues(): Promise<void> {
   await startPlannerWorker();
   await startSendWorker();
   await startMaintenanceWorker();
+  await startCommissionsWorker();
 }
 
 export async function stopAllQueues(): Promise<void> {
@@ -19,5 +21,6 @@ export async function stopAllQueues(): Promise<void> {
     stopPlannerWorker(),
     stopSendWorker(),
     stopMaintenanceWorker(),
+    stopCommissionsWorker(),
   ]);
 }

@@ -25,6 +25,18 @@ const limiters = {
     minTime: 1000,
     maxConcurrent: 1,
   }),
+  amazon: new Bottleneck({
+    minTime: 2000,
+    maxConcurrent: 1,
+  }),
+  magalu: new Bottleneck({
+    minTime: 1500,
+    maxConcurrent: 1,
+  }),
+  aliexpress: new Bottleneck({
+    minTime: 1000,
+    maxConcurrent: 2,
+  }),
 };
 
 export type LimiterKey = keyof typeof limiters;

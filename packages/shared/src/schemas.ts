@@ -83,6 +83,7 @@ export const WorkspaceSettingsSchema = z.object({
   template: z.string().min(1).max(4000).default(DEFAULT_OFFER_TEMPLATE),
   ai: AiSettingsSchema.prefault({}),
   mlMaxPostsPerDay: z.number().int().min(1).max(200).default(40),
+  useShortener: z.boolean().default(false),
 });
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettingsSchema>;
 

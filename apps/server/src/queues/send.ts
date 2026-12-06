@@ -2,10 +2,12 @@ import type { Platform } from '@ahub/shared';
 import { DelayedError, Queue, Worker, type Job } from 'bullmq';
 import { telegramBotManager } from '../channels/telegram/bot.js';
 import { WaRateLimitError, waManager } from '../channels/whatsapp/manager.js';
+import { getEnv } from '../config/env.js';
 import { generateOfferAiCopy } from '../domain/ai.js';
 import { renderMirroredKeepText } from '../domain/mirror.js';
 import { getPlatformAccountContext, parseWorkspaceSettings } from '../domain/offers.js';
 import { upsertProductAndSnapshot } from '../domain/products.js';
+import { maybeWrapShortLink } from '../domain/shortener.js';
 import { renderOfferTemplate } from '../domain/templates.js';
 import { getDb } from '../lib/db.js';
 import { logger } from '../lib/logger.js';
@@ -128,7 +130,24 @@ async function processSendJob(job: Job<SendJobData>, token?: string): Promise<vo
   }
 
   const subId = slugifyChannelName(channel.name) || channel.id.slice(-8);
-  const affiliateUrl = await adapter.buildAffiliateLink(ctx, offer.baseUrl, { subId });
+  const rawAffiliateUrl = await adapter.buildAffiliateLink(ctx, offer.baseUrl, { subId });
+
+  const publicUrl = (() => {
+    try {
+      return getEnv().PUBLIC_URL;
+    } catch {
+      return process.env.PUBLIC_URL;
+    }
+  })();
+
+  const affiliateUrl = await maybeWrapShortLink(db, {
+    platform,
+    targetUrl: rawAffiliateUrl,
+    offerId: offer.id,
+    channelId: channel.id,
+    useShortener: settings.useShortener,
+    publicUrl,
+  });
 
   let text: string;
   if (

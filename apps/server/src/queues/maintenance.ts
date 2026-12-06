@@ -1,5 +1,6 @@
 import { Queue, Worker } from 'bullmq';
 import { expireOldOffers } from '../domain/offers.js';
+import { checkDueWatchlistItems } from '../domain/watchlist.js';
 import { getDb } from '../lib/db.js';
 import { logger } from '../lib/logger.js';
 import { BULLMQ_PREFIX, getBullConnection } from './connection.js';
@@ -16,9 +17,11 @@ export async function runMaintenance(): Promise<void> {
     where: { capturedAt: { lt: snapshotCutoff } },
   });
 
+  const watchlistTriggered = await checkDueWatchlistItems(db);
+
   logger.info(
-    { expiredCount, prunedSnapshots: pruned.count },
-    '[Maintenance] Limpeza executada',
+    { expiredCount, prunedSnapshots: pruned.count, watchlistTriggered },
+    '[Maintenance] Limpeza e watchlist executadas',
   );
 }
 
