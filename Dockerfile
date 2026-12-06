@@ -37,11 +37,11 @@ COPY apps/web/package.json ./apps/web/
 
 RUN npm ci --omit=dev
 
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/apps/server/prisma ./apps/server/prisma
 COPY --from=builder /app/apps/server/dist ./apps/server/dist
 COPY --from=builder /app/apps/web/dist ./apps/web/dist
 
+RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" npx prisma generate --schema=apps/server/prisma/schema.prisma
 RUN mkdir -p /data
 
 VOLUME ["/data"]
