@@ -6,6 +6,7 @@ import {
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { telegramBotManager } from '../../channels/telegram/bot.js';
 import { waManager } from '../../channels/whatsapp/manager.js';
 import { getDb } from '../../lib/db.js';
 import { requireAuth } from '../auth.js';
@@ -155,15 +156,20 @@ export async function registerChannelRoutes(app: FastifyInstance): Promise<void>
       });
       if (!channel) return reply.code(404).send({ error: 'Canal não encontrado' });
 
-      if (channel.type !== 'whatsapp_group') {
-        return reply.code(400).send({ error: 'Teste disponível apenas para grupos WhatsApp na Fase 1' });
-      }
-
       try {
-        await waManager.sendDirect(req.params.id, channel.externalId, {
-          text: `✅ Teste de conexão do *Afiliado HUB v2* para o canal *${channel.name}*.`,
-        });
-        return { ok: true };
+        if (channel.type === 'whatsapp_group') {
+          await waManager.sendDirect(req.params.id, channel.externalId, {
+            text: `✅ Teste de conexão do *Afiliado HUB v2* para o canal *${channel.name}*.`,
+          });
+          return { ok: true };
+        }
+        if (channel.type === 'telegram_chat') {
+          await telegramBotManager.send(channel.externalId, {
+            text: `✅ Teste de conexão do *Afiliado HUB v2* para o canal *${channel.name}*.`,
+          });
+          return { ok: true };
+        }
+        return reply.code(400).send({ error: `Tipo de canal não suportado: ${channel.type}` });
       } catch (err) {
         return reply.code(400).send({
           error: err instanceof Error ? err.message : 'Falha ao enviar teste',

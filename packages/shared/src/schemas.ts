@@ -41,6 +41,7 @@ export type DispatchStatus = z.infer<typeof DispatchStatusSchema>;
 export const DEFAULT_OFFER_TEMPLATE = `{hook}
 
 *{titulo}*
+{ai_copy}
 {badge}
 ~De {preco_original}~
 💰 *Por {preco}* {desconto}

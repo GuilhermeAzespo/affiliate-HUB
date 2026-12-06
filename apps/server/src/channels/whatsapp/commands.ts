@@ -6,6 +6,7 @@ import { getDayStartInTimezone } from '../../domain/schedule.js';
 import { getDb } from '../../lib/db.js';
 import { logger } from '../../lib/logger.js';
 import { getRedis } from '../../lib/redis.js';
+import { enqueueMirrorMessage } from '../../queues/mirror.js';
 import { normalizeJidDigits, waManager } from './manager.js';
 
 const URL_REGEX = /https?:\/\/[^\s<>"{}|\\^`[\]]+/gi;
@@ -69,8 +70,42 @@ export async function handleIncomingWaMessage(
   const remoteJid = msg.key.remoteJid;
   if (!remoteJid) return;
 
-  // Ignora grupos aqui (espelhamento entra na Fase 3)
+  // Grupos: apenas leitura para espelhamento (Sources) — nunca envia nada no grupo de origem
   if (remoteJid.endsWith('@g.us')) {
+    if (msg.key.fromMe) return;
+    const groupText = extractMessageText(msg);
+    if (!groupText || !groupText.includes('http')) return;
+
+    const db = getDb();
+    const isOutputChannel = await db.channel.findFirst({
+      where: {
+        workspaceId,
+        type: 'whatsapp_group',
+        externalId: remoteJid,
+        active: true,
+      },
+      select: { id: true },
+    });
+    if (isOutputChannel) return;
+
+    const source = await db.source.findUnique({
+      where: {
+        workspaceId_type_externalId: {
+          workspaceId,
+          type: 'whatsapp_group',
+          externalId: remoteJid,
+        },
+      },
+    });
+    if (!source?.active) return;
+
+    const msgId = msg.key.id || `${Date.now()}`;
+    await enqueueMirrorMessage({
+      workspaceId,
+      sourceId: source.id,
+      messageId: msgId,
+      text: groupText,
+    });
     return;
   }
 

@@ -39,7 +39,6 @@ export async function runPlannerTick(): Promise<void> {
   const channels = await db.channel.findMany({
     where: {
       active: true,
-      type: 'whatsapp_group', // telegram_chat será adicionado na Fase 3
     },
     include: {
       workspace: true,

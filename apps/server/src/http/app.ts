@@ -19,6 +19,8 @@ import { registerGlobalRoutes } from './routes/global.js';
 import { registerOfferRoutes } from './routes/offers.js';
 import { registerPlatformRoutes } from './routes/platforms.js';
 import { registerSearchRuleRoutes } from './routes/searchRules.js';
+import { registerSourceRoutes } from './routes/sources.js';
+import { registerTelegramRoutes } from './routes/telegram.js';
 import { registerWhatsappRoutes } from './routes/whatsapp.js';
 import { registerWorkspaceRoutes } from './routes/workspaces.js';
 import { registerWsRoutes } from './ws.js';
@@ -63,7 +65,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   await registerSearchRuleRoutes(app);
   await registerWhatsappRoutes(app);
   await registerChannelRoutes(app);
+  await registerSourceRoutes(app);
   await registerOfferRoutes(app);
+  await registerTelegramRoutes(app);
   await registerGlobalRoutes(app);
   await registerWsRoutes(app);
 

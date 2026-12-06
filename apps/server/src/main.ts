@@ -1,3 +1,4 @@
+import { telegramUserClient } from './channels/telegram/userClient.js';
 import { handleIncomingWaMessage } from './channels/whatsapp/commands.js';
 import { waManager } from './channels/whatsapp/manager.js';
 import { loadEnv } from './config/env.js';
@@ -19,6 +20,10 @@ async function bootstrap(): Promise<void> {
   const workspaces = await db.workspace.findMany({ select: { id: true } });
   await waManager.reconnectAll(workspaces.map((w) => w.id));
 
+  await telegramUserClient.reconnectFromDb().catch((err) => {
+    logger.warn({ err }, '[Telegram User] Falha ao reconectar sessão salva no boot');
+  });
+
   await startAllQueues();
 
   const app = await buildApp();
@@ -27,6 +32,7 @@ async function bootstrap(): Promise<void> {
     logger.info({ signal }, 'Encerrando servidor...');
     await stopAllQueues();
     await waManager.closeAll();
+    await telegramUserClient.close();
     await app.close();
     await closeRedis();
     await closeDb();

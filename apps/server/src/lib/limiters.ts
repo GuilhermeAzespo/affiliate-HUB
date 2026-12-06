@@ -17,6 +17,14 @@ const limiters = {
     minTime: 1000,
     maxConcurrent: 2,
   }),
+  gemini: new Bottleneck({
+    minTime: 1000,
+    maxConcurrent: 2,
+  }),
+  telegram: new Bottleneck({
+    minTime: 1000,
+    maxConcurrent: 1,
+  }),
 };
 
 export type LimiterKey = keyof typeof limiters;

@@ -1,6 +1,9 @@
 import type { Platform } from '@ahub/shared';
 import { DelayedError, Queue, Worker, type Job } from 'bullmq';
+import { telegramBotManager } from '../channels/telegram/bot.js';
 import { WaRateLimitError, waManager } from '../channels/whatsapp/manager.js';
+import { generateOfferAiCopy } from '../domain/ai.js';
+import { renderMirroredKeepText } from '../domain/mirror.js';
 import { getPlatformAccountContext, parseWorkspaceSettings } from '../domain/offers.js';
 import { upsertProductAndSnapshot } from '../domain/products.js';
 import { renderOfferTemplate } from '../domain/templates.js';
@@ -68,7 +71,7 @@ async function processSendJob(job: Job<SendJobData>, token?: string): Promise<vo
     where: { id: job.data.dispatchId },
     include: {
       channel: { include: { workspace: true } },
-      offer: { include: { product: true } },
+      offer: { include: { product: true, source: true } },
     },
   });
 
@@ -127,38 +130,83 @@ async function processSendJob(job: Job<SendJobData>, token?: string): Promise<vo
   const subId = slugifyChannelName(channel.name) || channel.id.slice(-8);
   const affiliateUrl = await adapter.buildAffiliateLink(ctx, offer.baseUrl, { subId });
 
-  const text = renderOfferTemplate(
-    {
-      platform,
-      title: product.title,
-      price: currentPrice,
-      originalPrice: currentOriginalPrice,
-      discount: currentDiscount,
-      coupon: offer.coupon,
+  let text: string;
+  if (
+    offer.origin === 'mirror' &&
+    offer.source?.rewriteMode === 'keep_text' &&
+    offer.sourceText?.includes('{link}')
+  ) {
+    text = renderMirroredKeepText(
+      offer.sourceText,
       affiliateUrl,
-      dealFlags: offer.dealFlags,
-      isPix,
-      aiCopy: offer.copy,
-    },
-    settings,
-  );
+      platform,
+      settings.disclosure,
+    );
+  } else {
+    let aiHook: string | undefined;
+    let aiCopy = offer.copy;
 
-  if (channel.type !== 'whatsapp_group') {
-    await db.dispatch.update({
-      where: { id: dispatch.id },
-      data: { status: 'skipped', error: 'Canal Telegram disponível na Fase 3' },
-    });
-    return;
+    if ((settings.ai.enabled || offer.source?.rewriteMode === 'ai') && !aiCopy) {
+      const generated = await generateOfferAiCopy({
+        title: product.title,
+        category: product.category,
+        platform,
+        tone: settings.ai.tone,
+      });
+      if (generated) {
+        aiHook = generated.hook;
+        aiCopy = generated.copy;
+        await db.offer
+          .update({
+            where: { id: offer.id },
+            data: { copy: aiCopy },
+          })
+          .catch(() => {});
+      }
+    }
+
+    text = renderOfferTemplate(
+      {
+        platform,
+        title: product.title,
+        price: currentPrice,
+        originalPrice: currentOriginalPrice,
+        discount: currentDiscount,
+        coupon: offer.coupon,
+        affiliateUrl,
+        dealFlags: offer.dealFlags,
+        isPix,
+        aiCopy,
+        hook: aiHook,
+      },
+      settings,
+    );
   }
 
-  await waitAntiBanSpacing(workspace.id);
+  if (channel.type === 'whatsapp_group') {
+    await waitAntiBanSpacing(workspace.id);
+  }
 
   try {
-    const messageId = await waManager.send(workspace.id, channel.externalId, {
-      text,
-      imageUrl: product.imageUrl,
-    });
-    lastWorkspaceSendAt.set(workspace.id, Date.now());
+    let messageId: string | null = null;
+    if (channel.type === 'whatsapp_group') {
+      messageId = await waManager.send(workspace.id, channel.externalId, {
+        text,
+        imageUrl: product.imageUrl,
+      });
+      lastWorkspaceSendAt.set(workspace.id, Date.now());
+    } else if (channel.type === 'telegram_chat') {
+      messageId = await telegramBotManager.send(channel.externalId, {
+        text,
+        imageUrl: product.imageUrl,
+      });
+    } else {
+      await db.dispatch.update({
+        where: { id: dispatch.id },
+        data: { status: 'skipped', error: `Tipo de canal não suportado: ${channel.type}` },
+      });
+      return;
+    }
 
     await db.dispatch.update({
       where: { id: dispatch.id },
