@@ -144,7 +144,7 @@ export function TemplateAiTab({ workspace }: { workspace: WorkspaceItem }) {
               <Sparkles className="h-4 w-4 text-violet-400" />
               <span className="text-sm font-medium">Copy com IA (Gemini)</span>
             </div>
-            <Badge tone="amber">Disponível na Fase 3</Badge>
+            <Badge tone="violet">Gemini IA</Badge>
           </div>
           <Toggle
             label="Gerar hook/descrição curta com IA"

@@ -16,7 +16,7 @@ import {
   Settings2,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { api, ApiError, type ChannelItem, type WaGroupInfo } from '../../lib/api.js';
 import { Badge } from '../ui/Badge.js';
 import { Button } from '../ui/Button.js';
@@ -41,6 +41,9 @@ export function ChannelsTab({ workspaceId }: { workspaceId: string }) {
   const queryClient = useQueryClient();
 
   const [groupPickerOpen, setGroupPickerOpen] = useState(false);
+  const [tgModalOpen, setTgModalOpen] = useState(false);
+  const [tgName, setTgName] = useState('');
+  const [tgChatId, setTgChatId] = useState('');
   const [editingChannel, setEditingChannel] = useState<ChannelItem | null>(null);
   const [scheduleDraft, setScheduleDraft] = useState<ChannelSchedule>(
     ChannelScheduleSchema.parse({}),
@@ -147,6 +150,32 @@ export function ChannelsTab({ workspaceId }: { workspaceId: string }) {
     (groupsQuery.data ?? []).map((g) => [g.jid, g.isAdmin]),
   );
 
+  const addTelegramMutation = useMutation({
+    mutationFn: () =>
+      api.channels.create(workspaceId, {
+        type: 'telegram_chat',
+        externalId: tgChatId.trim(),
+        name: tgName.trim(),
+        active: true,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['channels', workspaceId] });
+      setTgName('');
+      setTgChatId('');
+      setTgModalOpen(false);
+      notify('Canal do Telegram adicionado!', 'success');
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Erro ao adicionar canal Telegram', 'error');
+    },
+  });
+
+  function handleAddTelegram(e: FormEvent) {
+    e.preventDefault();
+    if (!tgName.trim() || !tgChatId.trim()) return;
+    addTelegramMutation.mutate();
+  }
+
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200">
@@ -160,30 +189,40 @@ export function ChannelsTab({ workspaceId }: { workspaceId: string }) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-zinc-200">Canais de Disparo</h2>
-        <Button onClick={() => setGroupPickerOpen(true)}>
-          <Plus className="h-4 w-4" />
-          <span>Adicionar Grupo WhatsApp</span>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setTgModalOpen(true)}>
+            <Plus className="h-4 w-4" />
+            <span>Adicionar Canal Telegram</span>
+          </Button>
+          <Button onClick={() => setGroupPickerOpen(true)}>
+            <Plus className="h-4 w-4" />
+            <span>Adicionar Grupo WhatsApp</span>
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (
         <div className="text-sm text-zinc-400">Carregando canais...</div>
       ) : channels.length === 0 ? (
         <Card className="py-10 text-center text-sm text-zinc-400">
-          Nenhum canal cadastrado ainda. Conecte o WhatsApp e clique em "Adicionar Grupo WhatsApp".
+          Nenhum canal cadastrado ainda. Conecte o WhatsApp ou configure o Bot do Telegram acima.
         </Card>
       ) : (
         <div className="space-y-3">
           {channels.map((ch) => {
-            const isAdmin = groupAdminMap.get(ch.externalId);
+            const isAdmin =
+              ch.type === 'whatsapp_group' ? groupAdminMap.get(ch.externalId) : undefined;
             const win = ch.schedule.windows[0];
             return (
               <Card key={ch.id} className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-zinc-100">{ch.name}</span>
+                    <Badge tone={ch.type === 'whatsapp_group' ? 'green' : 'blue'}>
+                      {ch.type === 'whatsapp_group' ? 'WhatsApp' : 'Telegram'}
+                    </Badge>
                     <Badge tone={ch.active ? 'green' : 'neutral'}>
                       {ch.active ? 'Ativo' : 'Pausado'}
                     </Badge>
@@ -505,6 +544,42 @@ export function ChannelsTab({ workspaceId }: { workspaceId: string }) {
             </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* Modal Adicionar Canal Telegram */}
+      <Modal
+        open={tgModalOpen}
+        onClose={() => setTgModalOpen(false)}
+        title="Adicionar Canal / Grupo do Telegram"
+      >
+        <form onSubmit={handleAddTelegram} className="space-y-4">
+          <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-200">
+            Configure o token do seu bot na página <strong>Telegram</strong> e adicione o bot como{' '}
+            <strong>administrador</strong> do canal/grupo para poder publicar mensagens.
+          </div>
+          <Input
+            label="Nome do canal"
+            placeholder="Ex: Canal Ofertas Tech"
+            value={tgName}
+            onChange={(e) => setTgName(e.target.value)}
+            required
+          />
+          <Input
+            label="@canal ou Chat ID (-100...)"
+            placeholder="@ofertas_tech ou -1001234567890"
+            value={tgChatId}
+            onChange={(e) => setTgChatId(e.target.value)}
+            required
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => setTgModalOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={addTelegramMutation.isPending}>
+              {addTelegramMutation.isPending ? 'Adicionando...' : 'Adicionar Canal'}
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

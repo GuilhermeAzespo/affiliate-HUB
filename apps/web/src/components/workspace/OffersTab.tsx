@@ -14,6 +14,7 @@ import {
   ExternalLink,
   Search,
   Send,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -135,6 +136,18 @@ export function OffersTab({ workspaceId }: { workspaceId: string }) {
     },
     onError: (err) => {
       notify(err instanceof ApiError ? err.message : 'Erro ao agendar envio', 'error');
+    },
+  });
+
+  const generateCopyMutation = useMutation({
+    mutationFn: (oid: string) => api.offers.generateCopy(workspaceId, oid),
+    onSuccess: (res) => {
+      setEditCopy(res.copy);
+      void queryClient.invalidateQueries({ queryKey: ['offers', workspaceId] });
+      notify('Copy gerada com Gemini IA!', 'success');
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Erro ao gerar copy com IA', 'error');
     },
   });
 
@@ -463,13 +476,31 @@ export function OffersTab({ workspaceId }: { workspaceId: string }) {
             value={editCoupon}
             onChange={(e) => setEditCoupon(e.target.value)}
           />
-          <Textarea
-            label="Copy personalizada ({ai_copy})"
-            rows={4}
-            placeholder="Texto extra exibido no placeholder {ai_copy}..."
-            value={editCopy}
-            onChange={(e) => setEditCopy(e.target.value)}
-          />
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-zinc-300">
+                Copy personalizada ({'{ai_copy}'})
+              </label>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={generateCopyMutation.isPending || !editingOffer}
+                onClick={() => editingOffer && generateCopyMutation.mutate(editingOffer.id)}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-violet-400" />
+                <span>
+                  {generateCopyMutation.isPending ? 'Gerando...' : 'Gerar copy com IA'}
+                </span>
+              </Button>
+            </div>
+            <Textarea
+              rows={4}
+              placeholder="Texto extra exibido no placeholder {ai_copy}..."
+              value={editCopy}
+              onChange={(e) => setEditCopy(e.target.value)}
+            />
+          </div>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setEditingOffer(null)}>
               Cancelar

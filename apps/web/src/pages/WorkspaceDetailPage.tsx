@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeft,
   Cog,
+  CopyCheck,
   FileText,
   Inbox,
   Plug,
@@ -18,6 +19,7 @@ import { OffersTab } from '../components/workspace/OffersTab.js';
 import { PlatformsTab } from '../components/workspace/PlatformsTab.js';
 import { SearchRulesTab } from '../components/workspace/SearchRulesTab.js';
 import { SettingsTab } from '../components/workspace/SettingsTab.js';
+import { SourcesTab } from '../components/workspace/SourcesTab.js';
 import { TemplateAiTab } from '../components/workspace/TemplateAiTab.js';
 import { WhatsappTab } from '../components/workspace/WhatsappTab.js';
 import { api } from '../lib/api.js';
@@ -25,6 +27,7 @@ import { api } from '../lib/api.js';
 type TabId =
   | 'offers'
   | 'channels'
+  | 'sources'
   | 'rules'
   | 'platforms'
   | 'whatsapp'
@@ -59,6 +62,7 @@ export function WorkspaceDetailPage() {
   const tabs: TabOption<TabId>[] = [
     { id: 'offers', label: 'Ofertas', icon: <Inbox className="h-4 w-4" /> },
     { id: 'channels', label: 'Canais', icon: <Radio className="h-4 w-4" /> },
+    { id: 'sources', label: 'Espelhamento', icon: <CopyCheck className="h-4 w-4" /> },
     { id: 'rules', label: 'Regras de Busca', icon: <Search className="h-4 w-4" /> },
     { id: 'platforms', label: 'Plataformas', icon: <Plug className="h-4 w-4" /> },
     { id: 'whatsapp', label: 'WhatsApp', icon: <QrCode className="h-4 w-4" /> },
@@ -97,6 +101,7 @@ export function WorkspaceDetailPage() {
       <div>
         {activeTab === 'offers' && <OffersTab workspaceId={workspace.id} />}
         {activeTab === 'channels' && <ChannelsTab workspaceId={workspace.id} />}
+        {activeTab === 'sources' && <SourcesTab workspaceId={workspace.id} />}
         {activeTab === 'rules' && <SearchRulesTab workspaceId={workspace.id} />}
         {activeTab === 'platforms' && <PlatformsTab workspaceId={workspace.id} />}
         {activeTab === 'whatsapp' && <WhatsappTab workspaceId={workspace.id} />}

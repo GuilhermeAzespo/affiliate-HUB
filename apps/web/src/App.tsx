@@ -7,6 +7,7 @@ import { ConverterPage } from './pages/ConverterPage.js';
 import { DashboardPage } from './pages/DashboardPage.js';
 import { LoginPage } from './pages/LoginPage.js';
 import { ProductPage } from './pages/ProductPage.js';
+import { TelegramPage } from './pages/TelegramPage.js';
 import { WorkspaceDetailPage } from './pages/WorkspaceDetailPage.js';
 import { WorkspacesPage } from './pages/WorkspacesPage.js';
 
@@ -48,6 +49,7 @@ function ProtectedRoutes() {
         <Route path="/workspaces" element={<WorkspacesPage />} />
         <Route path="/workspaces/:id" element={<WorkspaceDetailPage />} />
         <Route path="/convert" element={<ConverterPage />} />
+        <Route path="/telegram" element={<TelegramPage />} />
         <Route path="/products/:id" element={<ProductPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

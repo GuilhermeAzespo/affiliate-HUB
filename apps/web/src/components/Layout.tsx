@@ -7,6 +7,7 @@ import {
   Link2,
   LogOut,
   Menu,
+  Send,
   X,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -23,6 +24,7 @@ const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/workspaces', label: 'Workspaces', icon: Boxes, end: false },
   { to: '/convert', label: 'Conversor de Links', icon: Link2, end: false },
+  { to: '/telegram', label: 'Telegram', icon: Send, end: false },
 ];
 
 export function Layout({ user, children }: LayoutProps) {

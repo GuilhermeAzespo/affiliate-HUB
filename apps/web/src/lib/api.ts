@@ -5,6 +5,9 @@ import type {
   OfferOrigin,
   OfferStatus,
   Platform,
+  RewriteMode,
+  SourceFilters,
+  SourceType,
   WorkspaceSettings,
 } from '@ahub/shared';
 
@@ -219,6 +222,41 @@ export interface ConvertResponse {
   offer: OfferItem;
   affiliateUrl: string;
   preview: string;
+}
+
+export interface SourceItem {
+  id: string;
+  workspaceId: string;
+  type: SourceType;
+  externalId: string;
+  name: string;
+  active: boolean;
+  autoApprove: boolean;
+  rewriteMode: RewriteMode;
+  filters: SourceFilters;
+  createdAt: string;
+}
+
+export interface TelegramStatusResponse {
+  bot: {
+    configured: boolean;
+    username: string | null;
+    firstName: string | null;
+    source: 'db' | 'env' | null;
+  };
+  user: {
+    connected: boolean;
+    phone: string | null;
+    pendingStep: 'code' | '2fa' | null;
+    hasEnvCredentials: boolean;
+  };
+}
+
+export interface TelegramDialogItem {
+  id: string;
+  title: string;
+  username: string | null;
+  isChannel: boolean;
 }
 
 export const api = {
@@ -449,5 +487,76 @@ export const api = {
           body: JSON.stringify({ action, ids }),
         },
       ),
+    generateCopy: (workspaceId: string, oid: string) =>
+      request<{ hook: string; copy: string }>(
+        `/api/workspaces/${workspaceId}/offers/${oid}/generate-copy`,
+        { method: 'POST' },
+      ),
+  },
+
+  sources: {
+    list: (workspaceId: string) =>
+      request<SourceItem[]>(`/api/workspaces/${workspaceId}/sources`),
+    create: (
+      workspaceId: string,
+      body: {
+        type: SourceType;
+        externalId: string;
+        name: string;
+        active?: boolean;
+        autoApprove?: boolean;
+        rewriteMode?: RewriteMode;
+        filters?: Partial<SourceFilters>;
+      },
+    ) =>
+      request<SourceItem>(`/api/workspaces/${workspaceId}/sources`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    update: (
+      workspaceId: string,
+      sid: string,
+      body: {
+        name?: string;
+        active?: boolean;
+        autoApprove?: boolean;
+        rewriteMode?: RewriteMode;
+        filters?: Partial<SourceFilters>;
+      },
+    ) =>
+      request<SourceItem>(`/api/workspaces/${workspaceId}/sources/${sid}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
+    delete: (workspaceId: string, sid: string) =>
+      request<{ ok: boolean }>(`/api/workspaces/${workspaceId}/sources/${sid}`, {
+        method: 'DELETE',
+      }),
+  },
+
+  telegram: {
+    status: () => request<TelegramStatusResponse>('/api/telegram/status'),
+    saveBot: (token: string) =>
+      request<TelegramStatusResponse['bot']>('/api/telegram/bot', {
+        method: 'PUT',
+        body: JSON.stringify({ token }),
+      }),
+    deleteBot: () => request<{ ok: boolean }>('/api/telegram/bot', { method: 'DELETE' }),
+    startLogin: (body: { apiId?: number; apiHash?: string; phone: string }) =>
+      request<{ status: string }>('/api/telegram/user/start-login', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    confirmCode: (body: { code?: string; password?: string }) =>
+      request<{ status: 'connected' | '2fa_required'; phone?: string }>(
+        '/api/telegram/user/confirm-code',
+        {
+          method: 'POST',
+          body: JSON.stringify(body),
+        },
+      ),
+    disconnect: () =>
+      request<{ ok: boolean }>('/api/telegram/user/disconnect', { method: 'POST' }),
+    dialogs: () => request<TelegramDialogItem[]>('/api/telegram/user/dialogs'),
   },
 };
