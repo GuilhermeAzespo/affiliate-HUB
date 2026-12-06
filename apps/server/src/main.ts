@@ -1,34 +1,32 @@
-import Fastify from 'fastify';
-import { getEnv, loadEnv } from './config/env.js';
+import { handleIncomingWaMessage } from './channels/whatsapp/commands.js';
+import { waManager } from './channels/whatsapp/manager.js';
+import { loadEnv } from './config/env.js';
+import { buildApp } from './http/app.js';
+import { seedAdminUser } from './http/auth.js';
 import { closeDb, getDb } from './lib/db.js';
 import { logger } from './lib/logger.js';
 import { closeRedis, getRedis } from './lib/redis.js';
+import { startAllQueues, stopAllQueues } from './queues/index.js';
 
-async function bootstrap() {
+async function bootstrap(): Promise<void> {
   const env = loadEnv();
   const db = getDb();
-  const redis = getRedis();
+  getRedis();
 
-  const app = Fastify({
-    loggerInstance: logger,
-  });
+  await seedAdminUser(db, env.ADMIN_EMAIL, env.ADMIN_PASSWORD);
 
-  app.get('/healthz', async (_req, reply) => {
-    try {
-      await db.$queryRaw`SELECT 1`;
-      const pong = await redis.ping();
-      if (pong !== 'PONG') {
-        throw new Error(`Redis ping inesperado: ${pong}`);
-      }
-      return { status: 'ok', db: 'ok', redis: 'ok', ts: Date.now() };
-    } catch (err) {
-      logger.error({ err }, '[Healthz] Falha na verificação');
-      return reply.code(503).send({ status: 'error' });
-    }
-  });
+  waManager.setMessageHandler(handleIncomingWaMessage);
+  const workspaces = await db.workspace.findMany({ select: { id: true } });
+  await waManager.reconnectAll(workspaces.map((w) => w.id));
+
+  await startAllQueues();
+
+  const app = await buildApp();
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Encerrando servidor...');
+    await stopAllQueues();
+    await waManager.closeAll();
     await app.close();
     await closeRedis();
     await closeDb();
@@ -39,7 +37,7 @@ async function bootstrap() {
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
   await app.listen({ port: env.PORT, host: '0.0.0.0' });
-  logger.info(`Afiliado HUB v2 rodando na porta ${getEnv().PORT}`);
+  logger.info(`Afiliado HUB v2 rodando na porta ${env.PORT}`);
 }
 
 bootstrap().catch((err) => {
