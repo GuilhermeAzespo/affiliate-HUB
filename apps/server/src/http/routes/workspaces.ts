@@ -210,10 +210,21 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
         });
       }
 
+      const trimmedName = req.body.name?.trim();
+      let nextSlug: string | undefined;
+      if (trimmedName && trimmedName !== existing.name) {
+        nextSlug = slugifyWorkspace(trimmedName);
+        const slugConflict = await db.workspace.findUnique({ where: { slug: nextSlug } });
+        if (slugConflict && slugConflict.id !== existing.id) {
+          nextSlug = `${nextSlug}-${Date.now().toString(36).slice(-4)}`;
+        }
+      }
+
       const updated = await db.workspace.update({
         where: { id: req.params.id },
         data: {
-          ...(req.body.name ? { name: req.body.name.trim() } : {}),
+          ...(trimmedName ? { name: trimmedName } : {}),
+          ...(nextSlug ? { slug: nextSlug } : {}),
           ...(req.body.color ? { color: req.body.color } : {}),
           ...(req.body.settings ? { settings: nextSettings } : {}),
         },

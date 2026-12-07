@@ -1,6 +1,6 @@
 import { WORKSPACE_PRESETS, type WorkspacePresetId } from '@ahub/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Download, Plus, RefreshCw, Trash2, Upload, Wifi, WifiOff } from 'lucide-react';
+import { ArrowRight, Download, Edit3, Plus, RefreshCw, Save, Trash2, Upload, Wifi, WifiOff } from 'lucide-react';
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../components/ui/Badge.js';
@@ -16,6 +16,9 @@ const PRESET_COLORS = ['#7c3aed', '#2563eb', '#059669', '#d97706', '#e11d48', '#
 
 export function WorkspacesPage() {
   const [createOpen, setCreateOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<WorkspaceItem | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editColor, setEditColor] = useState(PRESET_COLORS[0]);
   const [deleteTarget, setDeleteTarget] = useState<WorkspaceItem | null>(null);
   const [preset, setPreset] = useState<WorkspacePresetId>('tech');
   const [name, setName] = useState(WORKSPACE_PRESETS.tech.defaultName);
@@ -91,6 +94,37 @@ export function WorkspacesPage() {
       notify(err instanceof ApiError ? err.message : 'Erro ao excluir workspace', 'error');
     },
   });
+
+  function openEditModal(ws: WorkspaceItem) {
+    setEditTarget(ws);
+    setEditName(ws.name);
+    setEditColor(ws.color || PRESET_COLORS[0]);
+  }
+
+  const updateMutation = useMutation({
+    mutationFn: () => {
+      if (!editTarget) throw new Error('Workspace inválido');
+      return api.workspaces.update(editTarget.id, {
+        name: editName.trim(),
+        color: editColor,
+      });
+    },
+    onSuccess: (updated) => {
+      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+      void queryClient.invalidateQueries({ queryKey: ['workspace', updated.id] });
+      setEditTarget(null);
+      notify('Workspace atualizado!', 'success');
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Erro ao atualizar workspace', 'error');
+    },
+  });
+
+  function handleEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editName.trim() || !editTarget) return;
+    updateMutation.mutate();
+  }
 
   function handleCreate(e: FormEvent) {
     e.preventDefault();
@@ -255,15 +289,25 @@ export function WorkspacesPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-2 pt-2">
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={() => setDeleteTarget(ws)}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Excluir</span>
-                </Button>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => setDeleteTarget(ws)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Excluir</span>
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => openEditModal(ws)}
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                    <span>Editar</span>
+                  </Button>
+                </div>
 
                 <Link
                   to={`/workspaces/${ws.id}`}
@@ -371,6 +415,50 @@ export function WorkspacesPage() {
             </Button>
             <Button type="submit" disabled={createMutation.isPending}>
               {createMutation.isPending ? 'Criando...' : 'Criar Workspace'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(editTarget)}
+        onClose={() => setEditTarget(null)}
+        title="Editar Workspace"
+      >
+        <form onSubmit={handleEdit} className="space-y-4">
+          <Input
+            label="Nome do workspace"
+            placeholder="Ex: Tech & Hardware"
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+            required
+            autoFocus
+          />
+
+          <div>
+            <label className="mb-2 block text-xs font-medium text-zinc-300">Cor</label>
+            <div className="flex gap-2">
+              {PRESET_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setEditColor(c)}
+                  className={`h-7 w-7 rounded-full border-2 ${
+                    editColor === c ? 'border-white scale-110' : 'border-transparent'
+                  }`}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" onClick={() => setEditTarget(null)}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={updateMutation.isPending || !editName.trim()}>
+              <Save className="h-4 w-4" />
+              <span>{updateMutation.isPending ? 'Salvando...' : 'Salvar'}</span>
             </Button>
           </div>
         </form>

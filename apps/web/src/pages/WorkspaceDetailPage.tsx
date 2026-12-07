@@ -1,20 +1,26 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   BellRing,
   Cog,
   CopyCheck,
+  Edit3,
   FileText,
   Inbox,
   Plug,
   QrCode,
   Radio,
+  Save,
   Search,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Badge } from '../components/ui/Badge.js';
+import { Button } from '../components/ui/Button.js';
+import { Input } from '../components/ui/Field.js';
+import { Modal } from '../components/ui/Modal.js';
 import { Tabs, type TabOption } from '../components/ui/Tabs.js';
+import { useToast } from '../components/ui/Toast.js';
 import { ChannelsTab } from '../components/workspace/ChannelsTab.js';
 import { OffersTab } from '../components/workspace/OffersTab.js';
 import { PlatformsTab } from '../components/workspace/PlatformsTab.js';
@@ -24,7 +30,9 @@ import { SourcesTab } from '../components/workspace/SourcesTab.js';
 import { TemplateAiTab } from '../components/workspace/TemplateAiTab.js';
 import { WatchlistTab } from '../components/workspace/WatchlistTab.js';
 import { WhatsappTab } from '../components/workspace/WhatsappTab.js';
-import { api } from '../lib/api.js';
+import { api, ApiError } from '../lib/api.js';
+
+const PRESET_COLORS = ['#7c3aed', '#2563eb', '#059669', '#d97706', '#e11d48', '#0891b2'];
 
 type TabId =
   | 'offers'
@@ -40,12 +48,47 @@ type TabId =
 export function WorkspaceDetailPage() {
   const { id = '' } = useParams();
   const [activeTab, setActiveTab] = useState<TabId>('offers');
+  const [editOpen, setEditOpen] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editColor, setEditColor] = useState(PRESET_COLORS[0]);
+  const { notify } = useToast();
+  const queryClient = useQueryClient();
 
   const { data: workspace, isLoading, error } = useQuery({
     queryKey: ['workspace', id],
     queryFn: () => api.workspaces.get(id),
     enabled: Boolean(id),
   });
+
+  const updateMutation = useMutation({
+    mutationFn: () =>
+      api.workspaces.update(id, {
+        name: editName.trim(),
+        color: editColor,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['workspace', id] });
+      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+      setEditOpen(false);
+      notify('Workspace atualizado!', 'success');
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Erro ao atualizar workspace', 'error');
+    },
+  });
+
+  function openEditModal() {
+    if (!workspace) return;
+    setEditName(workspace.name);
+    setEditColor(workspace.color || PRESET_COLORS[0]);
+    setEditOpen(true);
+  }
+
+  function handleEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editName.trim()) return;
+    updateMutation.mutate();
+  }
 
   if (isLoading) {
     return <div className="text-sm text-zinc-400">Carregando workspace...</div>;
@@ -86,12 +129,21 @@ export function WorkspaceDetailPage() {
         </Link>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span
               className="h-4 w-4 rounded-full"
               style={{ backgroundColor: workspace.color }}
             />
             <h1 className="text-2xl font-bold tracking-tight">{workspace.name}</h1>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={openEditModal}
+              title="Editar nome e cor do workspace"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+              <span>Editar</span>
+            </Button>
             {workspace.settings.paused && <Badge tone="amber">Pausado</Badge>}
           </div>
           <Badge tone={workspace.waStatus === 'connected' ? 'green' : 'neutral'}>
@@ -113,6 +165,50 @@ export function WorkspaceDetailPage() {
         {activeTab === 'template' && <TemplateAiTab workspace={workspace} />}
         {activeTab === 'settings' && <SettingsTab workspace={workspace} />}
       </div>
+
+      <Modal
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+        title="Editar Workspace"
+      >
+        <form onSubmit={handleEdit} className="space-y-4">
+          <Input
+            label="Nome do workspace"
+            placeholder="Ex: Tech & Hardware"
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+            required
+            autoFocus
+          />
+
+          <div>
+            <label className="mb-2 block text-xs font-medium text-zinc-300">Cor</label>
+            <div className="flex gap-2">
+              {PRESET_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setEditColor(c)}
+                  className={`h-7 w-7 rounded-full border-2 ${
+                    editColor === c ? 'border-white scale-110' : 'border-transparent'
+                  }`}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" onClick={() => setEditOpen(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={updateMutation.isPending || !editName.trim()}>
+              <Save className="h-4 w-4" />
+              <span>{updateMutation.isPending ? 'Salvando...' : 'Salvar'}</span>
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
