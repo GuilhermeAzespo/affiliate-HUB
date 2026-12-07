@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio';
 import { getDefaultCache, type CacheStore } from '../../lib/cache.js';
-import { expandUrl, fetchWithTimeout, type FetchLike } from '../../lib/http.js';
+import { expandUrl, fetchWithTimeout, isInterstitialRedirectUrl, type FetchLike } from '../../lib/http.js';
 import { getLimiter } from '../../lib/limiters.js';
 import { logger } from '../../lib/logger.js';
 import type {
@@ -88,7 +88,11 @@ export function parseMlProductHtml(
     if (ldTitle && ldPrice) return;
     try {
       const raw = JSON.parse($(el).text()) as unknown;
-      const nodes = Array.isArray(raw) ? raw : [raw];
+      const nodes = Array.isArray(raw)
+        ? raw
+        : raw && typeof raw === 'object' && Array.isArray((raw as { '@graph'?: unknown[] })['@graph'])
+          ? (raw as { '@graph': unknown[] })['@graph']
+          : [raw];
       for (const node of nodes) {
         if (!node || typeof node !== 'object') continue;
         const obj = node as {
@@ -113,9 +117,17 @@ export function parseMlProductHtml(
     }
   });
 
-  const ogTitle = $('meta[property="og:title"]').attr('content')?.trim();
-  const ogImage = $('meta[property="og:image"]').attr('content')?.trim();
-  const title = ldTitle || ogTitle;
+  const ogTitleRaw = $('meta[property="og:title"]').attr('content')?.trim();
+  const ogTitleClean = ogTitleRaw
+    ?.replace(/\s*[-|]\s*Mercado\s*Livr?e.*$/i, '')
+    .trim();
+  const ogImage =
+    $('meta[property="og:image"]').attr('content')?.trim() ||
+    $('meta[name="twitter:image"]').attr('content')?.trim() ||
+    $('.ui-pdp-gallery__figure__image').first().attr('data-zoom')?.trim() ||
+    $('.ui-pdp-gallery__figure__image').first().attr('src')?.trim() ||
+    null;
+  const title = ldTitle || ogTitleClean;
   const imageUrl = ldImage || ogImage || null;
 
   let price = ldPrice ?? 0;
@@ -124,6 +136,24 @@ export function parseMlProductHtml(
     if (metaPrice) {
       const p = parseFloat(metaPrice);
       if (Number.isFinite(p) && p > 0) price = p;
+    }
+  }
+  if (!price) {
+    const pdpEl = $('.ui-pdp-price__second-line .andes-money-amount')
+      .not('.andes-money-amount--previous')
+      .first();
+    const frac = pdpEl.find('.andes-money-amount__fraction').first().text();
+    const cents = pdpEl.find('.andes-money-amount__cents').first().text();
+    if (frac) {
+      const parsed = parseBrazilianPriceText(cents ? `${frac},${cents}` : frac);
+      if (parsed) price = parsed;
+    }
+  }
+  if (!price && ogTitleRaw) {
+    const ogPriceMatch = ogTitleRaw.match(/R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+    if (ogPriceMatch?.[1]) {
+      const parsed = parseBrazilianPriceText(ogPriceMatch[1]);
+      if (parsed) price = parsed;
     }
   }
 
@@ -167,11 +197,26 @@ export function parseMlProductHtml(
   };
 }
 
+const RESERVED_ML_SEGMENTS = new Set([
+  'gz',
+  'up',
+  'p',
+  'sec',
+  'login',
+  'account-verification',
+  'registration',
+  'security',
+]);
+
 function titleFromMlSlug(canonicalUrl: string): string {
   try {
     const u = new URL(canonicalUrl);
     const parts = u.pathname.split('/').filter(Boolean);
-    const slugPart = parts.find((p) => !/^MLB-?\d+$/i.test(p) && p !== 'p' && p !== 'up');
+    const slugPart = parts.find(
+      (p) =>
+        !/^MLBU?-?\d+$/i.test(p) &&
+        !RESERVED_ML_SEGMENTS.has(p.toLowerCase()),
+    );
     if (slugPart) {
       return decodeURIComponent(slugPart)
         .replace(/^MLB-\d+-/i, '')
@@ -212,17 +257,62 @@ export const mercadoLivreAdapter: PlatformAdapter = {
         return null;
       }
 
-      const full = `${u.pathname}${u.search}`;
-      const match = full.match(/MLB-?(\d+)/i);
-      if (!match?.[1]) return null;
+      if (isInterstitialRedirectUrl(rawUrl) || u.pathname.toLowerCase().startsWith('/sec/')) {
+        const goParam = u.searchParams.get('go') ?? u.searchParams.get('redirect');
+        if (goParam && /^https?:\/\//i.test(goParam) && goParam !== rawUrl) {
+          return this.parseUrl(goParam);
+        }
+        return null;
+      }
 
-      const externalId = `MLB${match[1]}`;
-      const canonicalUrl = `${u.origin}${u.pathname}`;
+      const pdpSource = `${u.searchParams.get('pdp_filters') ?? ''} ${u.hash}`;
+      const filterMatch = pdpSource.match(/(?:item_id:|wid=)(MLB\d+)/i);
+      const filterItemId = filterMatch?.[1]?.toUpperCase();
 
-      return {
-        externalId,
-        canonicalUrl,
-      };
+      const upMatch = u.pathname.match(/\/up\/(MLBU\d+)/i);
+      if (upMatch?.[1]) {
+        const upId = upMatch[1].toUpperCase();
+        const canonical = new URL(`${u.origin}/up/${upId}`);
+        if (filterItemId) {
+          canonical.searchParams.set('pdp_filters', `item_id:${filterItemId}`);
+        }
+        return {
+          externalId: filterItemId ?? upId,
+          canonicalUrl: canonical.toString(),
+          ...(filterItemId ? { extra: { upId, itemId: filterItemId } } : { extra: { upId } }),
+        };
+      }
+
+      const pMatch = u.pathname.match(/\/p\/(MLB\d+)/i);
+      if (pMatch?.[1]) {
+        const externalId = pMatch[1].toUpperCase();
+        const canonical = new URL(`${u.origin}${u.pathname}`);
+        if (filterItemId) {
+          canonical.searchParams.set('pdp_filters', `item_id:${filterItemId}`);
+        }
+        return {
+          externalId,
+          canonicalUrl: canonical.toString(),
+        };
+      }
+
+      const pathItemMatch = u.pathname.match(/MLB-?(\d+)/i);
+      if (pathItemMatch?.[1]) {
+        return {
+          externalId: `MLB${pathItemMatch[1]}`,
+          canonicalUrl: `${u.origin}${u.pathname}`,
+        };
+      }
+
+      const queryMatch = `${u.search}${u.hash}`.match(/MLB-?(\d+)/i);
+      if (queryMatch?.[1]) {
+        return {
+          externalId: `MLB${queryMatch[1]}`,
+          canonicalUrl: `https://produto.mercadolivre.com.br/MLB-${queryMatch[1]}`,
+        };
+      }
+
+      return null;
     } catch {
       return null;
     }
@@ -243,9 +333,10 @@ export const mercadoLivreAdapter: PlatformAdapter = {
       }
     }
 
-    const doFetch = () =>
-      fetchWithTimeout(parsed.canonicalUrl, {
+    const doFetchUrl = (targetUrl: string) =>
+      fetchWithTimeout(targetUrl, {
         fetchImpl: ctx.fetchImpl,
+        redirect: 'manual',
         headers: {
           Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
           'Accept-Language': 'pt-BR,pt;q=0.9',
@@ -255,8 +346,43 @@ export const mercadoLivreAdapter: PlatformAdapter = {
     let res: Response;
     try {
       res = ctx.skipRateLimit
-        ? await doFetch()
-        : await getLimiter('mercadolivre').schedule(doFetch);
+        ? await doFetchUrl(parsed.canonicalUrl)
+        : await getLimiter('mercadolivre').schedule(() => doFetchUrl(parsed.canonicalUrl));
+
+      if (res.status >= 300 && res.status < 400) {
+        const location = res.headers.get('location');
+        await res.body?.cancel().catch(() => {});
+        if (!location) {
+          return {
+            platform: 'mercadolivre',
+            externalId: parsed.externalId,
+            title: titleFromMlSlug(parsed.canonicalUrl),
+            canonicalUrl: parsed.canonicalUrl,
+            price: 0,
+            shopName: 'Mercado Livre',
+            extra: { partial: true },
+          };
+        }
+        const nextUrl = new URL(location, parsed.canonicalUrl).toString();
+        if (isInterstitialRedirectUrl(nextUrl)) {
+          logger.warn(
+            { status: res.status, externalId: parsed.externalId, location: nextUrl },
+            '[ML] Redirecionado para verificação/login — parando sem retry e retornando info parcial',
+          );
+          return {
+            platform: 'mercadolivre',
+            externalId: parsed.externalId,
+            title: titleFromMlSlug(parsed.canonicalUrl),
+            canonicalUrl: parsed.canonicalUrl,
+            price: 0,
+            shopName: 'Mercado Livre',
+            extra: { partial: true, blocked: true },
+          };
+        }
+        res = ctx.skipRateLimit
+          ? await doFetchUrl(nextUrl)
+          : await getLimiter('mercadolivre').schedule(() => doFetchUrl(nextUrl));
+      }
     } catch (err) {
       logger.warn({ err, url: parsed.canonicalUrl }, '[ML] Erro ao buscar página de produto');
       return {
@@ -332,8 +458,12 @@ export const mercadoLivreAdapter: PlatformAdapter = {
     }
 
     const clean = new URL(canonicalUrl);
+    const pdpFilters = clean.searchParams.get('pdp_filters');
     clean.search = '';
     clean.hash = '';
+    if (pdpFilters) {
+      clean.searchParams.set('pdp_filters', pdpFilters);
+    }
     clean.searchParams.set('matt_word', mattWord);
     clean.searchParams.set('matt_tool', mattTool);
     return clean.toString();

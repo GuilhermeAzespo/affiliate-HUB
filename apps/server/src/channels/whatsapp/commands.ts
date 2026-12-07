@@ -70,6 +70,8 @@ export async function handleIncomingWaMessage(
   const remoteJid = msg.key.remoteJid;
   if (!remoteJid) return;
 
+  const previewTitle = msg.message?.extendedTextMessage?.title?.trim() || null;
+
   // Grupos: apenas leitura para espelhamento (Sources) — nunca envia nada no grupo de origem
   if (remoteJid.endsWith('@g.us')) {
     if (msg.key.fromMe) return;
@@ -105,6 +107,7 @@ export async function handleIncomingWaMessage(
       sourceId: source.id,
       messageId: msgId,
       text: groupText,
+      previewTitle,
     });
     return;
   }
@@ -226,7 +229,10 @@ export async function handleIncomingWaMessage(
   const urls = extractUrls(trimmed);
   if (urls.length > 0 && urls[0]) {
     try {
-      const result = await convertUrl(db, workspaceId, urls[0]);
+      const result = await convertUrl(db, workspaceId, urls[0], {
+        rawText: trimmed,
+        titleHint: previewTitle,
+      });
       await redis.set(lastConvKey, result.offer.id, 'EX', 3600);
       await waManager.sendDirect(workspaceId, remoteJid, {
         text: `${result.preview}\n\n_Envie *!postar* para aprovar com prioridade máxima._`,

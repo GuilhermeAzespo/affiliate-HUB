@@ -336,7 +336,16 @@ export const api = {
     get: () => request<StatsResponse>('/api/stats'),
   },
 
-  convert: (body: { workspaceId: string; url: string; coupon?: string | null; approve?: boolean }) =>
+  convert: (body: {
+    workspaceId: string;
+    url: string;
+    coupon?: string | null;
+    approve?: boolean;
+    title?: string | null;
+    price?: number | null;
+    originalPrice?: number | null;
+    imageUrl?: string | null;
+  }) =>
     request<ConvertResponse>('/api/convert', {
       method: 'POST',
       body: JSON.stringify(body),
@@ -548,6 +557,8 @@ export const api = {
         priority?: number;
         price?: number;
         originalPrice?: number | null;
+        title?: string;
+        imageUrl?: string | null;
       },
     ) =>
       request<OfferItem>(`/api/workspaces/${workspaceId}/offers/${oid}`, {

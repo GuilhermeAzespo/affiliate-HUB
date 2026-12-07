@@ -74,6 +74,8 @@ export function OffersTab({
   const [confirmBulkAll, setConfirmBulkAll] = useState<'approve' | 'reject' | null>(null);
 
   const [editingOffer, setEditingOffer] = useState<OfferItem | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editImageUrl, setEditImageUrl] = useState('');
   const [editPrice, setEditPrice] = useState('');
   const [editOriginalPrice, setEditOriginalPrice] = useState('');
   const [editCoupon, setEditCoupon] = useState('');
@@ -183,6 +185,8 @@ export function OffersTab({
 
   function openEdit(offer: OfferItem) {
     setEditingOffer(offer);
+    setEditTitle(offer.product.title);
+    setEditImageUrl(offer.product.imageUrl ?? '');
     setEditPrice(offer.price > 0 ? String(offer.price) : '');
     setEditOriginalPrice(offer.originalPrice != null ? String(offer.originalPrice) : '');
     setEditCoupon(offer.coupon ?? '');
@@ -729,6 +733,19 @@ export function OffersTab({
         title="Editar Oferta"
       >
         <div className="space-y-4">
+          <Input
+            label="Título do produto"
+            placeholder="Nome do produto"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+          />
+          <Input
+            label="URL da foto (opcional)"
+            type="url"
+            placeholder="https://..."
+            value={editImageUrl}
+            onChange={(e) => setEditImageUrl(e.target.value)}
+          />
           <div className="grid grid-cols-2 gap-3">
             <Input
               label="Preço atual (R$)"
@@ -794,6 +811,8 @@ export function OffersTab({
                 patchMutation.mutate({
                   oid: editingOffer.id,
                   body: {
+                    ...(editTitle.trim() ? { title: editTitle.trim() } : {}),
+                    imageUrl: editImageUrl.trim() || null,
                     ...(Number.isFinite(parsedPrice) && parsedPrice > 0
                       ? { price: parsedPrice }
                       : {}),

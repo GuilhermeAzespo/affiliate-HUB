@@ -20,6 +20,7 @@ export interface MirrorJobData {
   sourceId: string;
   messageId: string;
   text: string;
+  previewTitle?: string | null;
 }
 
 let mirrorQueue: Queue<MirrorJobData> | null = null;
@@ -89,6 +90,14 @@ async function processMirrorJob(job: Job<MirrorJobData>): Promise<void> {
     const ctx = await getPlatformAccountContext(db, workspaceId, adapter.id);
     let info = await adapter.resolveProduct(ctx, resolvedUrl);
     if (!info) continue;
+
+    const previewTitle = job.data.previewTitle?.trim();
+    if (
+      previewTitle &&
+      (info.extra?.partial === true || info.title === 'Produto Mercado Livre' || info.title === 'gz')
+    ) {
+      info = { ...info, title: previewTitle };
+    }
 
     if (info.price <= 0 && fallback.price) {
       info = { ...info, price: fallback.price };

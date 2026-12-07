@@ -78,6 +78,8 @@ export async function registerOfferRoutes(app: FastifyInstance): Promise<void> {
           priority: z.number().int().min(0).max(1000).optional(),
           price: z.number().positive().optional(),
           originalPrice: z.number().positive().nullable().optional(),
+          title: z.string().min(1).max(300).optional(),
+          imageUrl: z.string().url().nullable().optional(),
         }),
       },
     },
@@ -88,12 +90,26 @@ export async function registerOfferRoutes(app: FastifyInstance): Promise<void> {
       });
       if (!existing) return reply.code(404).send({ error: 'Oferta não encontrada' });
 
-      const nextPrice = req.body.price ?? existing.price;
+      const { title, imageUrl, ...offerFields } = req.body;
+
+      if (title !== undefined || imageUrl !== undefined) {
+        await db.product.update({
+          where: { id: existing.productId },
+          data: {
+            ...(title !== undefined ? { title: title.trim() } : {}),
+            ...(imageUrl !== undefined ? { imageUrl } : {}),
+          },
+        });
+      }
+
+      const nextPrice = offerFields.price ?? existing.price;
       const nextOriginalPrice =
-        req.body.originalPrice !== undefined ? req.body.originalPrice : existing.originalPrice;
+        offerFields.originalPrice !== undefined
+          ? offerFields.originalPrice
+          : existing.originalPrice;
 
       let platformDiscount = existing.platformDiscount;
-      if (req.body.price !== undefined || req.body.originalPrice !== undefined) {
+      if (offerFields.price !== undefined || offerFields.originalPrice !== undefined) {
         platformDiscount =
           nextOriginalPrice != null && nextPrice > 0 && nextOriginalPrice > nextPrice
             ? Math.round((1 - nextPrice / nextOriginalPrice) * 100)
@@ -103,11 +119,12 @@ export async function registerOfferRoutes(app: FastifyInstance): Promise<void> {
       return db.offer.update({
         where: { id: existing.id },
         data: {
-          ...req.body,
-          ...(req.body.price !== undefined || req.body.originalPrice !== undefined
+          ...offerFields,
+          ...(offerFields.price !== undefined || offerFields.originalPrice !== undefined
             ? { platformDiscount }
             : {}),
         },
+        include: { product: true },
       });
     },
   );

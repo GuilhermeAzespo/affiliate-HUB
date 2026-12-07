@@ -19,9 +19,13 @@ export async function registerGlobalRoutes(app: FastifyInstance): Promise<void> 
       schema: {
         body: z.object({
           workspaceId: z.string().min(1),
-          url: z.string().url('Informe uma URL válida'),
+          url: z.string().min(3).max(2000),
           coupon: z.string().max(80).nullable().optional(),
           approve: z.boolean().optional(),
+          title: z.string().max(300).nullable().optional(),
+          price: z.number().positive().nullable().optional(),
+          originalPrice: z.number().positive().nullable().optional(),
+          imageUrl: z.string().url().nullable().optional(),
         }),
       },
     },
@@ -31,6 +35,11 @@ export async function registerGlobalRoutes(app: FastifyInstance): Promise<void> 
           coupon: req.body.coupon,
           approve: req.body.approve,
           priority: req.body.approve ? 100 : 0,
+          rawText: req.body.url,
+          titleHint: req.body.title,
+          priceHint: req.body.price,
+          originalPriceHint: req.body.originalPrice,
+          imageUrlHint: req.body.imageUrl,
         });
         return result;
       } catch (err) {

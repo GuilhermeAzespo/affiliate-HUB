@@ -42,12 +42,43 @@ export interface ExpandUrlResult {
 
 const EXPAND_TTL_SECONDS = 24 * 60 * 60;
 
+export function isInterstitialRedirectUrl(rawUrl: string): boolean {
+  try {
+    const pathname = new URL(rawUrl).pathname.toLowerCase();
+    return (
+      pathname.startsWith('/gz/') ||
+      pathname.startsWith('/account-verification') ||
+      pathname.startsWith('/login') ||
+      pathname.startsWith('/jms/') ||
+      pathname.startsWith('/registration') ||
+      pathname.startsWith('/security')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isUnresolvedShortener(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.toLowerCase();
+    return (
+      host === 'meli.la' ||
+      host.endsWith('.meli.la') ||
+      u.pathname.toLowerCase().startsWith('/sec/') ||
+      isInterstitialRedirectUrl(rawUrl)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function expandUrl(
   rawUrl: string,
   options: ExpandUrlOptions = {},
 ): Promise<ExpandUrlResult> {
   const { cache, maxHops = 5, timeoutMs = 10_000, fetchImpl = globalThis.fetch } = options;
-  const cacheKey = `ahub:expand:${rawUrl}`;
+  const cacheKey = `ahub:expand:v2:${rawUrl}`;
 
   if (cache) {
     const cached = await cache.get(cacheKey);
@@ -87,6 +118,22 @@ export async function expandUrl(
       try {
         const nextUrl = new URL(location, current).toString();
         if (nextUrl === current) break;
+
+        if (isInterstitialRedirectUrl(nextUrl)) {
+          const nextU = new URL(nextUrl);
+          const goParam = nextU.searchParams.get('go') ?? nextU.searchParams.get('redirect');
+          if (
+            isUnresolvedShortener(current) &&
+            goParam &&
+            /^https?:\/\//i.test(goParam) &&
+            !isInterstitialRedirectUrl(goParam)
+          ) {
+            current = goParam;
+            hops.push(current);
+          }
+          break;
+        }
+
         current = nextUrl;
         hops.push(current);
         continue;

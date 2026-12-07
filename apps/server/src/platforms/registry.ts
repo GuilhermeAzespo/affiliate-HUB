@@ -58,25 +58,28 @@ export async function findAdapterForUrl(
 ): Promise<{ adapter: PlatformAdapter; resolvedUrl: string } | null> {
   const adapters = listAdapters();
 
-  let targetUrl = rawUrl;
+  let hopsToCheck: string[] = [rawUrl];
   if (isShortenerUrl(rawUrl)) {
     const expanded = await expandUrl(rawUrl, opts);
-    targetUrl = expanded.finalUrl;
+    hopsToCheck = [...expanded.hops].reverse();
   }
 
-  for (const adapter of adapters) {
-    if (adapter.matchUrl(targetUrl) && adapter.parseUrl(targetUrl)) {
-      return { adapter, resolvedUrl: targetUrl };
+  for (const candidate of hopsToCheck) {
+    for (const adapter of adapters) {
+      if (adapter.matchUrl(candidate) && adapter.parseUrl(candidate)) {
+        return { adapter, resolvedUrl: candidate };
+      }
     }
   }
 
   // Caso não tenha sido detectado como shortener antes, tenta expandir uma vez
-  if (targetUrl === rawUrl) {
+  if (!isShortenerUrl(rawUrl)) {
     const expanded = await expandUrl(rawUrl, opts);
-    if (expanded.finalUrl !== rawUrl) {
+    for (let i = expanded.hops.length - 1; i >= 0; i--) {
+      const candidate = expanded.hops[i]!;
       for (const adapter of adapters) {
-        if (adapter.matchUrl(expanded.finalUrl) && adapter.parseUrl(expanded.finalUrl)) {
-          return { adapter, resolvedUrl: expanded.finalUrl };
+        if (adapter.matchUrl(candidate) && adapter.parseUrl(candidate)) {
+          return { adapter, resolvedUrl: candidate };
         }
       }
     }

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MemoryCacheStore } from '../src/lib/cache.js';
+import { findAdapterForUrl } from '../src/platforms/registry.js';
 import {
   buildAwinFallbackLink,
   kabumAdapter,
@@ -344,5 +345,69 @@ describe('Mercado Livre adapter (anti-ban)', () => {
     expect(info?.extra?.partial).toBe(true);
     expect(info?.extra?.blocked).toBe(true);
     expect(info?.title).toContain('ssd kingston 1tb');
+  });
+
+  it('para antes de /gz/account-verification ao expandir meli.la e preserva /up/MLBU + pdp_filters', async () => {
+    const productHop =
+      'https://www.mercadolivre.com.br/up/MLBU5083689442?matt_tool=38524122&pdp_filters=item_id%3AMLB5171847553&forceInApp=true';
+    const loginHop = `https://www.mercadolivre.com.br/gz/account-verification?go=${encodeURIComponent(productHop)}`;
+
+    const fetchMock: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === 'https://meli.la/2SQ14fB') {
+        return new Response(null, { status: 302, headers: { Location: productHop } });
+      }
+      if (url === productHop) {
+        return new Response(null, { status: 302, headers: { Location: loginHop } });
+      }
+      return new Response('login', { status: 200 });
+    };
+
+    const match = await findAdapterForUrl('https://meli.la/2SQ14fB', {
+      cache: new MemoryCacheStore(),
+      fetchImpl: fetchMock,
+    });
+
+    expect(match?.adapter.id).toBe('mercadolivre');
+    expect(match?.resolvedUrl).toBe(productHop);
+
+    const parsed = match!.adapter.parseUrl(match!.resolvedUrl)!;
+    expect(parsed.externalId).toBe('MLB5171847553');
+    expect(parsed.canonicalUrl).toBe(
+      'https://www.mercadolivre.com.br/up/MLBU5083689442?pdp_filters=item_id%3AMLB5171847553',
+    );
+
+    const affUrl = await match!.adapter.buildAffiliateLink(
+      {
+        workspaceId: 'ws1',
+        config: { mattWord: 'guilherme_jorgeaa', mattTool: '54697822' },
+        credentials: {},
+      },
+      parsed.canonicalUrl,
+      {},
+    );
+    expect(affUrl).toBe(
+      'https://www.mercadolivre.com.br/up/MLBU5083689442?pdp_filters=item_id%3AMLB5171847553&matt_word=guilherme_jorgeaa&matt_tool=54697822',
+    );
+  });
+
+  it('rejeita /gz/account-verification sem ?go= válido e desenrola quando há ?go=', () => {
+    expect(
+      mercadoLivreAdapter.parseUrl(
+        'https://www.mercadolivre.com.br/gz/account-verification?matt_word=x',
+      ),
+    ).toBeNull();
+
+    const unwrapped = mercadoLivreAdapter.parseUrl(
+      `https://www.mercadolivre.com.br/gz/account-verification?go=${encodeURIComponent(
+        'https://www.mercadolivre.com.br/up/MLBU5083689442?pdp_filters=item_id%3AMLB5171847553',
+      )}`,
+    );
+    expect(unwrapped).toEqual({
+      externalId: 'MLB5171847553',
+      canonicalUrl:
+        'https://www.mercadolivre.com.br/up/MLBU5083689442?pdp_filters=item_id%3AMLB5171847553',
+      extra: { upId: 'MLBU5083689442', itemId: 'MLB5171847553' },
+    });
   });
 });

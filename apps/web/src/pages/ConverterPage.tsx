@@ -1,6 +1,6 @@
-import { formatBrl, PLATFORM_NAMES } from '@ahub/shared';
+import { formatBrl, PLATFORM_NAMES, renderOfferTemplate } from '@ahub/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Check, Copy, ExternalLink, Link2, Rocket } from 'lucide-react';
+import { Check, Copy, ExternalLink, Link2, Rocket, Save } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../components/ui/Badge.js';
@@ -23,6 +23,11 @@ export function ConverterPage() {
   const [result, setResult] = useState<ConvertResponse | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const [quickTitle, setQuickTitle] = useState('');
+  const [quickPrice, setQuickPrice] = useState('');
+  const [quickOrigPrice, setQuickOrigPrice] = useState('');
+  const [quickImageUrl, setQuickImageUrl] = useState('');
+
   useEffect(() => {
     if (!workspaceId && workspaces[0]) {
       setWorkspaceId(workspaces[0].id);
@@ -38,6 +43,14 @@ export function ConverterPage() {
       }),
     onSuccess: (data) => {
       setResult(data);
+      setQuickTitle(
+        data.product.title !== 'Produto Mercado Livre' && data.product.title !== 'gz'
+          ? data.product.title
+          : '',
+      );
+      setQuickPrice(data.offer.price > 0 ? String(data.offer.price) : '');
+      setQuickOrigPrice(data.offer.originalPrice != null ? String(data.offer.originalPrice) : '');
+      setQuickImageUrl(data.product.imageUrl ?? '');
       notify('Link convertido com sucesso!', 'success');
     },
     onError: (err) => {
@@ -59,6 +72,55 @@ export function ConverterPage() {
     },
     onError: (err) => {
       notify(err instanceof ApiError ? err.message : 'Erro ao aprovar oferta', 'error');
+    },
+  });
+
+  const quickSaveMutation = useMutation({
+    mutationFn: () => {
+      if (!result) throw new Error('Nenhuma oferta convertida');
+      const parsedPrice = parseFloat(quickPrice);
+      const parsedOrig = quickOrigPrice.trim() ? parseFloat(quickOrigPrice) : null;
+      return api.offers.update(workspaceId, result.offer.id, {
+        ...(quickTitle.trim() ? { title: quickTitle.trim() } : {}),
+        ...(Number.isFinite(parsedPrice) && parsedPrice > 0 ? { price: parsedPrice } : {}),
+        originalPrice:
+          parsedOrig != null && Number.isFinite(parsedOrig) && parsedOrig > 0 ? parsedOrig : null,
+        imageUrl: quickImageUrl.trim() || null,
+      });
+    },
+    onSuccess: (updated) => {
+      setResult((prev) => {
+        if (!prev) return null;
+        const nextProduct = updated.product ?? prev.product;
+        const nextOffer = { ...prev.offer, ...updated };
+        const ws = workspaces.find((w) => w.id === workspaceId);
+        const nextPreview = ws
+          ? renderOfferTemplate(
+              {
+                platform: nextProduct.platform,
+                title: nextProduct.title,
+                price: nextOffer.price,
+                originalPrice: nextOffer.originalPrice,
+                discount: nextOffer.realDiscount ?? nextOffer.platformDiscount,
+                coupon: nextOffer.coupon,
+                affiliateUrl: prev.affiliateUrl,
+                dealFlags: nextOffer.dealFlags,
+                aiCopy: nextOffer.copy,
+              },
+              ws.settings,
+            )
+          : prev.preview;
+        return {
+          ...prev,
+          product: nextProduct,
+          offer: nextOffer,
+          preview: nextPreview,
+        };
+      });
+      notify('Dados da oferta atualizados!', 'success');
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Erro ao atualizar oferta', 'error');
     },
   });
 
@@ -106,9 +168,9 @@ export function ConverterPage() {
           </div>
           <div className="md:col-span-6">
             <Input
-              label="URL do produto"
-              type="url"
-              placeholder="https://shopee.com.br/... ou https://meli.la/..."
+              label="URL ou mensagem compartilhada do produto"
+              type="text"
+              placeholder="Cole o link ou a mensagem inteira (ex: Olha o que encontrei por R$ 83,05! https://meli.la/...)"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               required
@@ -154,10 +216,67 @@ export function ConverterPage() {
                 </div>
                 <h2 className="font-semibold text-zinc-100">{result.product.title}</h2>
                 <div className="text-sm font-bold text-emerald-400">
-                  {result.offer.price > 0 ? formatBrl(result.offer.price) : 'Preço não capturado (edite na inbox)'}
+                  {result.offer.price > 0 ? formatBrl(result.offer.price) : 'Preço não capturado'}
                 </div>
               </div>
             </div>
+
+            {(result.offer.price <= 0 ||
+              !result.product.imageUrl ||
+              result.product.title === 'Produto Mercado Livre' ||
+              result.product.title === 'gz') && (
+              <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3.5">
+                <p className="text-xs text-amber-200">
+                  O site bloqueou a leitura automática desta página na VPS. Você pode completar o título, preço e foto aqui (ou na aba Ofertas):
+                </p>
+                <Input
+                  label="Título do produto"
+                  placeholder="Ex: Bolsa De Couro Feminina..."
+                  value={quickTitle}
+                  onChange={(e) => setQuickTitle(e.target.value)}
+                />
+                <div className="grid grid-cols-2 gap-3">
+                  <Input
+                    label="Preço atual (R$)"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    placeholder="83.05"
+                    value={quickPrice}
+                    onChange={(e) => setQuickPrice(e.target.value)}
+                  />
+                  <Input
+                    label="Preço original (R$, opcional)"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="119.90"
+                    value={quickOrigPrice}
+                    onChange={(e) => setQuickOrigPrice(e.target.value)}
+                  />
+                </div>
+                <Input
+                  label="URL da foto (opcional)"
+                  type="url"
+                  placeholder="https://http2.mlstatic.com/..."
+                  value={quickImageUrl}
+                  onChange={(e) => setQuickImageUrl(e.target.value)}
+                />
+                <div className="flex justify-end">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={quickSaveMutation.isPending}
+                    onClick={() => quickSaveMutation.mutate()}
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    <span>
+                      {quickSaveMutation.isPending ? 'Salvando...' : 'Salvar dados da oferta'}
+                    </span>
+                  </Button>
+                </div>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-zinc-400">Link de Afiliado Gerado</label>
