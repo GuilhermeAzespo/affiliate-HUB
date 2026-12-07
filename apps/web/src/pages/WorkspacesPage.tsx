@@ -1,3 +1,4 @@
+import { WORKSPACE_PRESETS, type WorkspacePresetId } from '@ahub/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Plus, Trash2, Wifi, WifiOff } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -5,9 +6,10 @@ import { Link } from 'react-router-dom';
 import { Badge } from '../components/ui/Badge.js';
 import { Button } from '../components/ui/Button.js';
 import { Card } from '../components/ui/Card.js';
-import { Input } from '../components/ui/Field.js';
+import { Input, Select } from '../components/ui/Field.js';
 import { Modal } from '../components/ui/Modal.js';
 import { useToast } from '../components/ui/Toast.js';
+import { Toggle } from '../components/ui/Toggle.js';
 import { api, ApiError, type WorkspaceItem } from '../lib/api.js';
 
 const PRESET_COLORS = ['#7c3aed', '#2563eb', '#059669', '#d97706', '#e11d48', '#0891b2'];
@@ -15,8 +17,11 @@ const PRESET_COLORS = ['#7c3aed', '#2563eb', '#059669', '#d97706', '#e11d48', '#
 export function WorkspacesPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<WorkspaceItem | null>(null);
-  const [name, setName] = useState('');
-  const [color, setColor] = useState('#7c3aed');
+  const [preset, setPreset] = useState<WorkspacePresetId>('tech');
+  const [name, setName] = useState(WORKSPACE_PRESETS.tech.defaultName);
+  const [color, setColor] = useState(WORKSPACE_PRESETS.tech.defaultColor);
+  const [reuseAccounts, setReuseAccounts] = useState(true);
+  const [sourceWorkspaceId, setSourceWorkspaceId] = useState('');
   const { notify } = useToast();
   const queryClient = useQueryClient();
 
@@ -25,13 +30,48 @@ export function WorkspacesPage() {
     queryFn: api.workspaces.list,
   });
 
+  const effectiveSourceId = sourceWorkspaceId || workspaces[0]?.id || '';
+
+  function openCreateModal() {
+    setPreset('tech');
+    setName(WORKSPACE_PRESETS.tech.defaultName);
+    setColor(WORKSPACE_PRESETS.tech.defaultColor);
+    setReuseAccounts(workspaces.length > 0);
+    setSourceWorkspaceId(workspaces[0]?.id ?? '');
+    setCreateOpen(true);
+  }
+
+  function handleSelectPreset(nextPreset: WorkspacePresetId) {
+    const def = WORKSPACE_PRESETS[nextPreset];
+    const isAutoName =
+      !name.trim() || Object.values(WORKSPACE_PRESETS).some((p) => p.defaultName === name.trim());
+    setPreset(nextPreset);
+    setColor(def.defaultColor);
+    if (isAutoName) {
+      setName(def.defaultName);
+    }
+  }
+
   const createMutation = useMutation({
-    mutationFn: () => api.workspaces.create({ name: name.trim(), color }),
+    mutationFn: () =>
+      api.workspaces.create({
+        name: name.trim(),
+        color,
+        preset,
+        ...(reuseAccounts && effectiveSourceId
+          ? { copyPlatformsFromWorkspaceId: effectiveSourceId }
+          : {}),
+      }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
       setName('');
       setCreateOpen(false);
-      notify('Workspace criado com sucesso!', 'success');
+      notify(
+        preset === 'blank'
+          ? 'Workspace criado com sucesso!'
+          : 'Workspace criado com regras e template configurados!',
+        'success',
+      );
     },
     onError: (err) => {
       notify(err instanceof ApiError ? err.message : 'Erro ao criar workspace', 'error');
@@ -65,7 +105,7 @@ export function WorkspacesPage() {
             Cada workspace isola um nicho, suas contas de afiliado, grupos e sessão do WhatsApp.
           </p>
         </div>
-        <Button onClick={() => setCreateOpen(true)}>
+        <Button onClick={openCreateModal}>
           <Plus className="h-4 w-4" />
           <span>Novo Workspace</span>
         </Button>
@@ -76,7 +116,7 @@ export function WorkspacesPage() {
       ) : workspaces.length === 0 ? (
         <Card className="py-12 text-center">
           <p className="text-sm text-zinc-400">Nenhum workspace cadastrado ainda.</p>
-          <Button className="mt-4" onClick={() => setCreateOpen(true)}>
+          <Button className="mt-4" onClick={openCreateModal}>
             <Plus className="h-4 w-4" />
             <span>Criar primeiro workspace</span>
           </Button>
@@ -154,8 +194,47 @@ export function WorkspacesPage() {
         </div>
       )}
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Novo Workspace">
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Novo Workspace"
+        maxWidthClass="max-w-xl"
+      >
         <form onSubmit={handleCreate} className="space-y-4">
+          <div className="space-y-2">
+            <label className="block text-xs font-medium text-zinc-300">
+              Modelo inicial (regras de busca + template prontos)
+            </label>
+            <div className="grid gap-2">
+              {(['tech', 'casa', 'blank'] as const).map((pid) => {
+                const item = WORKSPACE_PRESETS[pid];
+                const selected = preset === pid;
+                return (
+                  <button
+                    key={pid}
+                    type="button"
+                    onClick={() => handleSelectPreset(pid)}
+                    className={`rounded-xl border p-3 text-left transition ${
+                      selected
+                        ? 'border-violet-500 bg-violet-600/15 ring-1 ring-violet-500/40'
+                        : 'border-zinc-800 bg-zinc-950 hover:border-zinc-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-zinc-100">{item.label}</span>
+                      {item.rules.length > 0 && (
+                        <Badge tone={selected ? 'violet' : 'neutral'}>
+                          {item.rules.length} regras
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-zinc-400">{item.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <Input
             label="Nome do nicho / workspace"
             placeholder="Ex: Tech & Hardware"
@@ -163,6 +242,29 @@ export function WorkspacesPage() {
             onChange={(e) => setName(e.target.value)}
             required
           />
+
+          {workspaces.length > 0 && (
+            <div className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
+              <Toggle
+                label="Reaproveitar contas de afiliado (Shopee, KaBuM!, ML...)"
+                description="Copia automaticamente as chaves e tags de afiliado já salvas para o novo workspace."
+                checked={reuseAccounts}
+                onChange={setReuseAccounts}
+              />
+              {reuseAccounts && workspaces.length > 1 && (
+                <Select
+                  label="Copiar credenciais de"
+                  value={effectiveSourceId}
+                  onChange={setSourceWorkspaceId}
+                  options={workspaces.map((ws) => ({
+                    value: ws.id,
+                    label: ws.name,
+                  }))}
+                />
+              )}
+            </div>
+          )}
+
           <div>
             <label className="mb-2 block text-xs font-medium text-zinc-300">Cor</label>
             <div className="flex gap-2">

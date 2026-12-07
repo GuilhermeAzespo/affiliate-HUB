@@ -211,4 +211,59 @@ export async function registerPlatformRoutes(app: FastifyInstance): Promise<void
       }
     },
   );
+
+  r.post(
+    '/api/workspaces/:id/platforms/copy-from',
+    {
+      preHandler: [requireAuth],
+      schema: {
+        params: z.object({ id: z.string().min(1) }),
+        body: z.object({ sourceWorkspaceId: z.string().min(1) }),
+      },
+    },
+    async (req, reply) => {
+      const targetId = req.params.id;
+      const { sourceWorkspaceId } = req.body;
+      if (sourceWorkspaceId === targetId) {
+        return reply.code(400).send({ error: 'Escolha outro workspace de origem' });
+      }
+
+      const db = getDb();
+      const sourceAccounts = await db.platformAccount.findMany({
+        where: { workspaceId: sourceWorkspaceId },
+      });
+
+      let copied = 0;
+      for (const src of sourceAccounts) {
+        const hasConfig =
+          src.config != null &&
+          typeof src.config === 'object' &&
+          Object.keys(src.config as Record<string, unknown>).length > 0;
+        if (!src.credentialsEnc && !hasConfig) continue;
+
+        await db.platformAccount.upsert({
+          where: {
+            workspaceId_platform: { workspaceId: targetId, platform: src.platform },
+          },
+          create: {
+            workspaceId: targetId,
+            platform: src.platform,
+            enabled: src.enabled,
+            config: (src.config ?? {}) as never,
+            credentialsEnc: src.credentialsEnc,
+            lastError: null,
+          },
+          update: {
+            enabled: src.enabled,
+            config: (src.config ?? {}) as never,
+            credentialsEnc: src.credentialsEnc,
+            lastError: null,
+          },
+        });
+        copied++;
+      }
+
+      return { ok: true, copied };
+    },
+  );
 }

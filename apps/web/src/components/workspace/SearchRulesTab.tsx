@@ -1,6 +1,6 @@
-import { PLATFORM_NAMES, type Platform } from '@ahub/shared';
+import { PLATFORM_NAMES, SINGLE_RULE_PRESETS, type Platform } from '@ahub/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Clock, Edit3, Play, Plus, ShieldAlert, Trash2 } from 'lucide-react';
+import { Clock, Edit3, Play, Plus, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, type SearchRuleItem } from '../../lib/api.js';
 import { Badge } from '../ui/Badge.js';
@@ -10,29 +10,6 @@ import { Input, Select } from '../ui/Field.js';
 import { Modal } from '../ui/Modal.js';
 import { useToast } from '../ui/Toast.js';
 import { Toggle } from '../ui/Toggle.js';
-
-const SEARCH_PRESETS = [
-  {
-    label: '🏠 Cozinha & Mesa',
-    name: 'Cozinha e Mesa Posta',
-    keywords: 'air fryer, jogo de panelas, cafeteira eletrica, liquidificador, pote hermetico',
-  },
-  {
-    label: '🛋️ Sala & Decoração',
-    name: 'Sala e Decoração',
-    keywords: 'luminaria mesa led, tapete sala, quadro decorativo, almofada decorativa, vaso decoracao',
-  },
-  {
-    label: '🧹 Organização & Casa',
-    name: 'Organização e Limpeza',
-    keywords: 'robo aspirador, organizador guarda roupa, mop giratorio, cesto organizador, prateleira',
-  },
-  {
-    label: '💻 Tech & Gamer',
-    name: 'Tech e Gamer',
-    keywords: 'ssd nvme, fone bluetooth, monitor gamer, mouse sem fio, teclado mecanico',
-  },
-];
 
 export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
   const { notify } = useToast();
@@ -148,6 +125,21 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
     },
   });
 
+  const applyPackMutation = useMutation({
+    mutationFn: (preset: 'tech' | 'casa') => api.searchRules.applyPreset(workspaceId, preset),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['search-rules', workspaceId] });
+      notify(
+        res.created > 0
+          ? `${res.created} regra(s) importada(s) para o workspace!`
+          : 'Todas as regras deste pacote já existem neste workspace.',
+        res.created > 0 ? 'success' : 'info',
+      );
+    },
+    onError: (err) =>
+      notify(err instanceof ApiError ? err.message : 'Erro ao aplicar pacote', 'error'),
+  });
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
@@ -175,6 +167,15 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
           Regras de Busca Automática ({rules.length})
         </h2>
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={applyPackMutation.isPending}
+            onClick={() => applyPackMutation.mutate('tech')}
+          >
+            <Sparkles className="h-3.5 w-3.5 text-violet-400" />
+            <span>Pacote TI &amp; Hardware (7 regras)</span>
+          </Button>
           {activeCount > 0 && (
             <Button
               size="sm"
@@ -196,8 +197,28 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
       {isLoading ? (
         <div className="text-sm text-zinc-400">Carregando regras...</div>
       ) : rules.length === 0 ? (
-        <Card className="py-10 text-center text-sm text-zinc-400">
-          Nenhuma regra configurada. Crie uma regra para Shopee ou KaBuM!.
+        <Card className="space-y-3 py-10 text-center text-sm text-zinc-400">
+          <p>Nenhuma regra configurada. Crie uma regra ou importe um pacote pronto:</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={applyPackMutation.isPending}
+              onClick={() => applyPackMutation.mutate('tech')}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-violet-400" />
+              <span>Importar Pacote TI &amp; Hardware</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={applyPackMutation.isPending}
+              onClick={() => applyPackMutation.mutate('casa')}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Importar Pacote Casa &amp; Decoração</span>
+            </Button>
+          </div>
         </Card>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -313,13 +334,18 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
             <div className="space-y-1.5">
               <span className="text-xs font-medium text-zinc-400">Modelos rápidos:</span>
               <div className="flex flex-wrap gap-1.5">
-                {SEARCH_PRESETS.map((preset) => (
+                {SINGLE_RULE_PRESETS.map((preset) => (
                   <button
                     key={preset.label}
                     type="button"
                     onClick={() => {
                       setName(preset.name);
-                      setKeywordsText(preset.keywords);
+                      setPlatform(preset.platform);
+                      setKeywordsText(preset.keywords.join(', '));
+                      setMinDiscount(preset.minDiscount != null ? String(preset.minDiscount) : '');
+                      setMinPrice(preset.minPrice != null ? String(preset.minPrice) : '');
+                      setMaxPrice(preset.maxPrice != null ? String(preset.maxPrice) : '');
+                      setIntervalMinutes(String(preset.intervalMinutes));
                     }}
                     className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 transition hover:border-violet-500/60 hover:bg-violet-500/10"
                   >

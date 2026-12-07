@@ -1,12 +1,12 @@
 import type { Platform } from '@ahub/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, FlaskConical, KeyRound, Link2, Save } from 'lucide-react';
+import { CheckCircle2, Copy, FlaskConical, KeyRound, Link2, Save } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, ApiError, type PlatformSummary } from '../../lib/api.js';
 import { Badge } from '../ui/Badge.js';
 import { Button } from '../ui/Button.js';
 import { Card } from '../ui/Card.js';
-import { Input } from '../ui/Field.js';
+import { Input, Select } from '../ui/Field.js';
 import { useToast } from '../ui/Toast.js';
 
 function PlatformStatusMeta({ acc }: { acc?: PlatformSummary }) {
@@ -43,6 +43,14 @@ export function PlatformsTab({ workspaceId }: { workspaceId: string }) {
     queryKey: ['platforms', workspaceId],
     queryFn: () => api.platforms.list(workspaceId),
   });
+
+  const { data: allWorkspaces = [] } = useQuery({
+    queryKey: ['workspaces'],
+    queryFn: api.workspaces.list,
+  });
+  const otherWorkspaces = allWorkspaces.filter((w) => w.id !== workspaceId);
+  const [copySourceId, setCopySourceId] = useState('');
+  const effectiveCopySourceId = copySourceId || otherWorkspaces[0]?.id || '';
 
   const accMap = new Map(accounts.map((a) => [a.platform, a]));
   const shopeeAcc = accMap.get('shopee');
@@ -131,8 +139,51 @@ export function PlatformsTab({ workspaceId }: { workspaceId: string }) {
       notify(err instanceof ApiError ? err.message : 'Erro ao extrair parâmetros', 'error'),
   });
 
+  const copyFromMutation = useMutation({
+    mutationFn: () => api.platforms.copyFrom(workspaceId, effectiveCopySourceId),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['platforms', workspaceId] });
+      notify(
+        res.copied > 0
+          ? `${res.copied} conta(s) copiada(s) para este workspace!`
+          : 'Nenhuma credencial configurada no workspace selecionado.',
+        res.copied > 0 ? 'success' : 'info',
+      );
+    },
+    onError: (err) =>
+      notify(err instanceof ApiError ? err.message : 'Erro ao copiar credenciais', 'error'),
+  });
+
   return (
     <div className="grid gap-6 lg:grid-cols-2">
+      {otherWorkspaces.length > 0 && (
+        <Card className="flex flex-col gap-3 border-violet-500/25 bg-violet-500/5 sm:flex-row sm:items-end sm:justify-between lg:col-span-2">
+          <div className="min-w-0 flex-1 space-y-1">
+            <h3 className="text-sm font-semibold text-zinc-100">
+              Copiar credenciais de outro workspace
+            </h3>
+            <p className="text-xs text-zinc-400">
+              Reaproveita Shopee, KaBuM!/AWIN, Mercado Livre, Amazon, Magalu e AliExpress sem redigitar chaves.
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-end gap-2">
+            <Select
+              className="w-56"
+              value={effectiveCopySourceId}
+              onChange={setCopySourceId}
+              options={otherWorkspaces.map((w) => ({ value: w.id, label: w.name }))}
+            />
+            <Button
+              variant="secondary"
+              disabled={!effectiveCopySourceId || copyFromMutation.isPending}
+              onClick={() => copyFromMutation.mutate()}
+            >
+              <Copy className="h-4 w-4" />
+              <span>{copyFromMutation.isPending ? 'Copiando...' : 'Copiar contas'}</span>
+            </Button>
+          </div>
+        </Card>
+      )}
       {/* Shopee */}
       <Card className="space-y-4">
         <div className="flex items-start justify-between gap-2">

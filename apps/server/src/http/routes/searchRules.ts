@@ -1,4 +1,4 @@
-import { PlatformSchema } from '@ahub/shared';
+import { PlatformSchema, WORKSPACE_PRESETS } from '@ahub/shared';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -116,6 +116,47 @@ export async function registerSearchRuleRoutes(app: FastifyInstance): Promise<vo
 
       await enqueueRuleNow(rule.id);
       return { ok: true, queued: true };
+    },
+  );
+
+  r.post(
+    '/api/workspaces/:id/search-rules/apply-preset',
+    {
+      preHandler: [requireAuth],
+      schema: {
+        params: z.object({ id: z.string().min(1) }),
+        body: z.object({ preset: z.enum(['tech', 'casa']) }),
+      },
+    },
+    async (req) => {
+      const db = getDb();
+      const presetDef = WORKSPACE_PRESETS[req.body.preset];
+      const existing = await db.searchRule.findMany({
+        where: { workspaceId: req.params.id },
+        select: { name: true },
+      });
+      const existingNames = new Set(existing.map((r) => r.name.trim().toLowerCase()));
+      const toCreate = presetDef.rules.filter(
+        (r) => !existingNames.has(r.name.trim().toLowerCase()),
+      );
+
+      if (toCreate.length > 0) {
+        await db.searchRule.createMany({
+          data: toCreate.map((rule) => ({
+            workspaceId: req.params.id,
+            platform: rule.platform,
+            name: rule.name,
+            keywords: rule.keywords,
+            minDiscount: rule.minDiscount,
+            minPrice: rule.minPrice,
+            maxPrice: rule.maxPrice,
+            intervalMinutes: rule.intervalMinutes,
+            enabled: true,
+          })),
+        });
+      }
+
+      return { ok: true, created: toCreate.length };
     },
   );
 }

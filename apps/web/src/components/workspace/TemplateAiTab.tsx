@@ -1,6 +1,7 @@
 import {
   DEFAULT_OFFER_TEMPLATE,
   renderOfferTemplate,
+  TEMPLATE_PRESETS,
   type Platform,
   type WorkspaceSettings,
 } from '@ahub/shared';
@@ -102,6 +103,25 @@ export function TemplateAiTab({ workspace }: { workspace: WorkspaceItem }) {
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Restaurar padrão</span>
           </Button>
+        </div>
+
+        <div className="space-y-1.5">
+          <span className="text-xs font-medium text-zinc-400">Modelos por nicho:</span>
+          <div className="flex flex-wrap gap-1.5">
+            {TEMPLATE_PRESETS.map((tp) => (
+              <button
+                key={tp.id}
+                type="button"
+                onClick={() => {
+                  setTemplate(tp.template);
+                  setAiTone(tp.suggestedTone);
+                }}
+                className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 transition hover:border-violet-500/60 hover:bg-violet-500/10"
+              >
+                {tp.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5">

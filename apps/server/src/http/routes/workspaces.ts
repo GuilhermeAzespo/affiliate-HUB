@@ -1,4 +1,4 @@
-import { WorkspaceSettingsSchema } from '@ahub/shared';
+import { WORKSPACE_PRESETS, WorkspaceSettingsSchema } from '@ahub/shared';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -80,25 +80,71 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
         body: z.object({
           name: z.string().min(1).max(80),
           color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+          preset: z.enum(['blank', 'tech', 'casa']).optional(),
+          copyPlatformsFromWorkspaceId: z.string().min(1).optional(),
         }),
       },
     },
     async (req, reply) => {
       const db = getDb();
+      const presetId = req.body.preset ?? 'blank';
+      const presetDef = WORKSPACE_PRESETS[presetId];
+
       let slug = slugifyWorkspace(req.body.name);
       const exists = await db.workspace.findUnique({ where: { slug } });
       if (exists) {
         slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
       }
 
+      const initialSettings = WorkspaceSettingsSchema.parse({
+        template: presetDef.template,
+        ai: {
+          enabled: false,
+          tone: presetDef.aiTone,
+        },
+      });
+
       const workspace = await db.workspace.create({
         data: {
           name: req.body.name.trim(),
           slug,
-          color: req.body.color ?? '#7c3aed',
-          settings: WorkspaceSettingsSchema.parse({}),
+          color: req.body.color ?? presetDef.defaultColor,
+          settings: initialSettings,
         },
       });
+
+      if (presetDef.rules.length > 0) {
+        await db.searchRule.createMany({
+          data: presetDef.rules.map((rule) => ({
+            workspaceId: workspace.id,
+            platform: rule.platform,
+            name: rule.name,
+            keywords: rule.keywords,
+            minDiscount: rule.minDiscount,
+            minPrice: rule.minPrice,
+            maxPrice: rule.maxPrice,
+            intervalMinutes: rule.intervalMinutes,
+            enabled: true,
+          })),
+        });
+      }
+
+      if (req.body.copyPlatformsFromWorkspaceId) {
+        const sourceAccounts = await db.platformAccount.findMany({
+          where: { workspaceId: req.body.copyPlatformsFromWorkspaceId },
+        });
+        if (sourceAccounts.length > 0) {
+          await db.platformAccount.createMany({
+            data: sourceAccounts.map((acc) => ({
+              workspaceId: workspace.id,
+              platform: acc.platform,
+              enabled: acc.enabled,
+              config: (acc.config ?? {}) as never,
+              credentialsEnc: acc.credentialsEnc,
+            })),
+          });
+        }
+      }
 
       return reply.code(201).send(workspace);
     },

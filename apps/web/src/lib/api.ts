@@ -349,7 +349,12 @@ export const api = {
   workspaces: {
     list: () => request<WorkspaceItem[]>('/api/workspaces'),
     get: (id: string) => request<WorkspaceItem>(`/api/workspaces/${id}`),
-    create: (body: { name: string; color?: string }) =>
+    create: (body: {
+      name: string;
+      color?: string;
+      preset?: 'blank' | 'tech' | 'casa';
+      copyPlatformsFromWorkspaceId?: string;
+    }) =>
       request<WorkspaceItem>('/api/workspaces', {
         method: 'POST',
         body: JSON.stringify(body),
@@ -395,6 +400,14 @@ export const api = {
           body: JSON.stringify({ sampleLink }),
         },
       ),
+    copyFrom: (workspaceId: string, sourceWorkspaceId: string) =>
+      request<{ ok: boolean; copied: number }>(
+        `/api/workspaces/${workspaceId}/platforms/copy-from`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ sourceWorkspaceId }),
+        },
+      ),
   },
 
   searchRules: {
@@ -425,6 +438,14 @@ export const api = {
       request<{ ok: boolean; queued: boolean }>(
         `/api/workspaces/${workspaceId}/search-rules/${rid}/run`,
         { method: 'POST' },
+      ),
+    applyPreset: (workspaceId: string, preset: 'tech' | 'casa') =>
+      request<{ ok: boolean; created: number }>(
+        `/api/workspaces/${workspaceId}/search-rules/apply-preset`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ preset }),
+        },
       ),
   },
 

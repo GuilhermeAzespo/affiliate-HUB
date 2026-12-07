@@ -1,4 +1,4 @@
-import { DEFAULT_OFFER_TEMPLATE } from '@ahub/shared';
+import { DEFAULT_OFFER_TEMPLATE, WORKSPACE_PRESETS } from '@ahub/shared';
 import { describe, expect, it } from 'vitest';
 import { renderOfferTemplate } from '../src/domain/templates.js';
 
@@ -73,5 +73,39 @@ describe('renderOfferTemplate', () => {
     expect(msg).toContain('🔥 Menor preço dos últimos 30 dias · 💳 no PIX');
     expect(msg).toContain('🎟️ Cupom: *KABUM10*');
     expect(msg).not.toContain('#publi');
+  });
+
+  it('presets tech e casa possuem regras anti-ban válidas e templates renderizáveis', () => {
+    for (const id of ['tech', 'casa'] as const) {
+      const preset = WORKSPACE_PRESETS[id];
+      expect(preset.rules.length).toBeGreaterThanOrEqual(5);
+
+      for (const rule of preset.rules) {
+        expect(rule.platform).not.toBe('mercadolivre');
+        expect(rule.keywords.length).toBeGreaterThan(0);
+        expect(rule.keywords.length).toBeLessThanOrEqual(8);
+        expect(rule.minPrice ?? 0).toBeGreaterThan(0);
+      }
+
+      const rendered = renderOfferTemplate(
+        {
+          platform: 'kabum',
+          title: 'Teclado Mecânico RGB',
+          price: 249.9,
+          originalPrice: 349.9,
+          discount: 29,
+          affiliateUrl: 'https://tidd.ly/xyz',
+          hook: '⚡ OFERTA TECH!',
+        },
+        {
+          template: preset.template,
+          disclosure: { enabled: true, text: '#publi' },
+        },
+      );
+
+      expect(rendered).toContain('*Teclado Mecânico RGB*');
+      expect(rendered).toContain('#publi');
+      expect(rendered).toContain('https://tidd.ly/xyz');
+    }
   });
 });
