@@ -240,36 +240,36 @@ export function OffersTab({
             />
           </div>
           <div className="md:col-span-3">
-            <Select
+            <Select<OfferStatus | ''>
               value={statusFilter}
-              onChange={(e) => {
-                setStatusFilter(e.target.value as OfferStatus | '');
+              onChange={(v) => {
+                setStatusFilter(v);
                 setPage(1);
               }}
-            >
-              <option value="">Todos os status</option>
-              {OFFER_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {STATUS_LABELS[st]}
-                </option>
-              ))}
-            </Select>
+              options={[
+                { value: '', label: 'Todos os status' },
+                ...OFFER_STATUSES.map((st) => ({
+                  value: st,
+                  label: STATUS_LABELS[st],
+                })),
+              ]}
+            />
           </div>
           <div className="md:col-span-3">
-            <Select
+            <Select<Platform | ''>
               value={platformFilter}
-              onChange={(e) => {
-                setPlatformFilter(e.target.value as Platform | '');
+              onChange={(v) => {
+                setPlatformFilter(v);
                 setPage(1);
               }}
-            >
-              <option value="">Todas as lojas</option>
-              {PLATFORMS.map((pl) => (
-                <option key={pl} value={pl}>
-                  {PLATFORM_NAMES[pl]}
-                </option>
-              ))}
-            </Select>
+              options={[
+                { value: '', label: 'Todas as lojas' },
+                ...PLATFORMS.map((pl) => ({
+                  value: pl,
+                  label: PLATFORM_NAMES[pl],
+                })),
+              ]}
+            />
           </div>
           <div className="md:col-span-2">
             <Input

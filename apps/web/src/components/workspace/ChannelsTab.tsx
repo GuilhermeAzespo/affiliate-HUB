@@ -23,6 +23,7 @@ import { Button } from '../ui/Button.js';
 import { Card } from '../ui/Card.js';
 import { Input } from '../ui/Field.js';
 import { Modal } from '../ui/Modal.js';
+import { TimeField } from '../ui/TimeField.js';
 import { useToast } from '../ui/Toast.js';
 import { Toggle } from '../ui/Toggle.js';
 
@@ -378,23 +379,21 @@ export function ChannelsTab({ workspaceId }: { workspaceId: string }) {
                   })}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <Input
+                  <TimeField
                     label="Início"
-                    type="time"
                     value={win.start}
-                    onChange={(e) => {
+                    onChange={(v) => {
                       const next = [...scheduleDraft.windows];
-                      next[idx] = { ...win, start: e.target.value };
+                      next[idx] = { ...win, start: v };
                       setScheduleDraft({ ...scheduleDraft, windows: next });
                     }}
                   />
-                  <Input
+                  <TimeField
                     label="Fim"
-                    type="time"
                     value={win.end}
-                    onChange={(e) => {
+                    onChange={(v) => {
                       const next = [...scheduleDraft.windows];
-                      next[idx] = { ...win, end: e.target.value };
+                      next[idx] = { ...win, end: v };
                       setScheduleDraft({ ...scheduleDraft, windows: next });
                     }}
                   />

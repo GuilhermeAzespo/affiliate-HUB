@@ -336,17 +336,21 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
             onChange={(e) => setName(e.target.value)}
             required
           />
-          <Select
+          <Select<Platform>
             label="Plataforma"
             value={platform}
-            onChange={(e) => setPlatform(e.target.value as Platform)}
-          >
-            <option value="shopee">Shopee</option>
-            <option value="kabum">KaBuM!</option>
-            <option value="mercadolivre" disabled>
-              Mercado Livre (desativado — proteção anti-ban)
-            </option>
-          </Select>
+            onChange={setPlatform}
+            options={[
+              { value: 'shopee', label: 'Shopee' },
+              { value: 'kabum', label: 'KaBuM!' },
+              {
+                value: 'mercadolivre',
+                label: 'Mercado Livre',
+                description: 'Desativado — proteção anti-ban',
+                disabled: true,
+              },
+            ]}
+          />
           <Input
             label="Palavras-chave (separadas por vírgula)"
             placeholder="Ex: air fryer, cafeteira eletrica, jogo de panelas"

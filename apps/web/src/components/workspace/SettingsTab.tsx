@@ -5,6 +5,7 @@ import { api, ApiError, type WorkspaceItem } from '../../lib/api.js';
 import { Button } from '../ui/Button.js';
 import { Card } from '../ui/Card.js';
 import { Input, Textarea } from '../ui/Field.js';
+import { TimeField } from '../ui/TimeField.js';
 import { useToast } from '../ui/Toast.js';
 import { Toggle } from '../ui/Toggle.js';
 
@@ -84,17 +85,15 @@ export function SettingsTab({ workspace }: { workspace: WorkspaceItem }) {
             onChange={(e) => setTimezone(e.target.value)}
             required
           />
-          <Input
+          <TimeField
             label="Início do horário silencioso (Quiet Hours)"
-            type="time"
             value={quietStart}
-            onChange={(e) => setQuietStart(e.target.value)}
+            onChange={setQuietStart}
           />
-          <Input
+          <TimeField
             label="Fim do horário silencioso"
-            type="time"
             value={quietEnd}
-            onChange={(e) => setQuietEnd(e.target.value)}
+            onChange={setQuietEnd}
           />
         </div>
 

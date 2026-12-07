@@ -152,16 +152,17 @@ export function TemplateAiTab({ workspace }: { workspace: WorkspaceItem }) {
             checked={aiEnabled}
             onChange={setAiEnabled}
           />
-          <Select
+          <Select<WorkspaceSettings['ai']['tone']>
             label="Tom da copy"
             value={aiTone}
-            onChange={(e) => setAiTone(e.target.value as WorkspaceSettings['ai']['tone'])}
-          >
-            <option value="animado">Animado / Achadinhos</option>
-            <option value="direto">Direto ao ponto</option>
-            <option value="tecnico">Técnico / Specs</option>
-            <option value="economico">Foco em economia</option>
-          </Select>
+            onChange={setAiTone}
+            options={[
+              { value: 'animado', label: 'Animado / Achadinhos' },
+              { value: 'direto', label: 'Direto ao ponto' },
+              { value: 'tecnico', label: 'Técnico / Specs' },
+              { value: 'economico', label: 'Foco em economia' },
+            ]}
+          />
         </div>
 
         <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
@@ -173,14 +174,16 @@ export function TemplateAiTab({ workspace }: { workspace: WorkspaceItem }) {
       <Card className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <h3 className="text-base font-semibold">Preview ao Vivo</h3>
-          <Select
+          <Select<Platform>
+            className="w-44 shrink-0"
             value={previewPlatform}
-            onChange={(e) => setPreviewPlatform(e.target.value as Platform)}
-          >
-            <option value="shopee">Shopee</option>
-            <option value="kabum">KaBuM!</option>
-            <option value="mercadolivre">Mercado Livre</option>
-          </Select>
+            onChange={setPreviewPlatform}
+            options={[
+              { value: 'shopee', label: 'Shopee' },
+              { value: 'kabum', label: 'KaBuM!' },
+              { value: 'mercadolivre', label: 'Mercado Livre' },
+            ]}
+          />
         </div>
         <pre className="whitespace-pre-wrap rounded-xl border border-zinc-800 bg-zinc-950 p-4 font-sans text-sm leading-relaxed text-zinc-200">
           {previewText}

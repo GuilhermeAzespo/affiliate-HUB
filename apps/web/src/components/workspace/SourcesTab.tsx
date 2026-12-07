@@ -382,15 +382,28 @@ export function SourcesTab({ workspaceId }: { workspaceId: string }) {
         maxWidthClass="max-w-xl"
       >
         <div className="space-y-4">
-          <Select
+          <Select<RewriteMode>
             label="Modo de reescrita"
             value={rewriteDraft}
-            onChange={(e) => setRewriteDraft(e.target.value as RewriteMode)}
-          >
-            <option value="keep_text">Manter texto original (troca só o link + #publi)</option>
-            <option value="template">Reformatar com o template do workspace</option>
-            <option value="ai">Reescrever gancho/descrição com IA (Gemini)</option>
-          </Select>
+            onChange={setRewriteDraft}
+            options={[
+              {
+                value: 'keep_text',
+                label: 'Manter texto original',
+                description: 'Troca só o link e adiciona #publi',
+              },
+              {
+                value: 'template',
+                label: 'Template do workspace',
+                description: 'Reformata com o template configurado',
+              },
+              {
+                value: 'ai',
+                label: 'Reescrever com IA (Gemini)',
+                description: 'Gera novo gancho/descrição',
+              },
+            ]}
+          />
 
           <Toggle
             label="Auto-aprovar ofertas espelhadas"
@@ -399,20 +412,21 @@ export function SourcesTab({ workspaceId }: { workspaceId: string }) {
             onChange={setAutoApproveDraft}
           />
 
-          <Select
+          <Select<SourceFilters['unsupportedLinks']>
             label="Quando houver links de lojas não suportadas ou convites extras"
             value={filtersDraft.unsupportedLinks}
-            onChange={(e) =>
+            onChange={(v) =>
               setFiltersDraft({
                 ...filtersDraft,
-                unsupportedLinks: e.target.value as SourceFilters['unsupportedLinks'],
+                unsupportedLinks: v,
               })
             }
             hint="Escolha entre descartar mensagens que contenham links extras/convites de outros grupos ou apenas removê-los."
-          >
-            <option value="drop_message">Descartar mensagem inteira</option>
-            <option value="remove_link">Remover os links extras e manter o produto</option>
-          </Select>
+            options={[
+              { value: 'drop_message', label: 'Descartar mensagem inteira' },
+              { value: 'remove_link', label: 'Remover links extras e manter o produto' },
+            ]}
+          />
 
           <div>
             <label className="mb-2 block text-xs font-medium text-zinc-300">

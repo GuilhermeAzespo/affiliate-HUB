@@ -64,7 +64,11 @@ export function ConverterPage() {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!workspaceId || !url.trim()) return;
+    if (!workspaceId) {
+      notify('Selecione um workspace', 'error');
+      return;
+    }
+    if (!url.trim()) return;
     convertMutation.mutate();
   }
 
@@ -92,16 +96,13 @@ export function ConverterPage() {
             <Select
               label="Workspace"
               value={workspaceId}
-              onChange={(e) => setWorkspaceId(e.target.value)}
-              required
-            >
-              {workspaces.length === 0 && <option value="">Nenhum workspace</option>}
-              {workspaces.map((ws) => (
-                <option key={ws.id} value={ws.id}>
-                  {ws.name}
-                </option>
-              ))}
-            </Select>
+              onChange={setWorkspaceId}
+              placeholder="Nenhum workspace"
+              options={workspaces.map((ws) => ({
+                value: ws.id,
+                label: ws.name,
+              }))}
+            />
           </div>
           <div className="md:col-span-6">
             <Input
