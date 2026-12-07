@@ -2,6 +2,7 @@ import { telegramUserClient } from './channels/telegram/userClient.js';
 import { handleIncomingWaMessage } from './channels/whatsapp/commands.js';
 import { waManager } from './channels/whatsapp/manager.js';
 import { loadEnv } from './config/env.js';
+import { restoreSnapshotIfDbEmpty } from './domain/backup.js';
 import { buildApp } from './http/app.js';
 import { seedAdminUser } from './http/auth.js';
 import { closeDb, getDb } from './lib/db.js';
@@ -15,16 +16,10 @@ async function bootstrap(): Promise<void> {
   getRedis();
 
   await seedAdminUser(db, env.ADMIN_EMAIL, env.ADMIN_PASSWORD);
+  await restoreSnapshotIfDbEmpty(db);
 
   waManager.setMessageHandler(handleIncomingWaMessage);
   const workspaces = await db.workspace.findMany({ select: { id: true } });
-  await waManager.reconnectAll(workspaces.map((w) => w.id));
-
-  await telegramUserClient.reconnectFromDb().catch((err) => {
-    logger.warn({ err }, '[Telegram User] Falha ao reconectar sessão salva no boot');
-  });
-
-  await startAllQueues();
 
   const app = await buildApp();
 
@@ -44,6 +39,16 @@ async function bootstrap(): Promise<void> {
 
   await app.listen({ port: env.PORT, host: '0.0.0.0' });
   logger.info(`Afiliado HUB v2 rodando na porta ${env.PORT}`);
+
+  void waManager.reconnectAll(workspaces.map((w) => w.id)).catch((err) => {
+    logger.warn({ err }, '[WA] Falha ao reconectar sessões no boot');
+  });
+
+  void telegramUserClient.reconnectFromDb().catch((err) => {
+    logger.warn({ err }, '[Telegram User] Falha ao reconectar sessão salva no boot');
+  });
+
+  await startAllQueues();
 }
 
 bootstrap().catch((err) => {

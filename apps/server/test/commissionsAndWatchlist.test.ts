@@ -11,10 +11,10 @@ describe('commissions parser & channel attribution', () => {
     const shopee = parseShopeeConversionNode({
       conversionId: 'conv_99',
       purchaseTime: 1700000000,
-      orderStatus: 'COMPLETED',
+      conversionStatus: 'COMPLETED',
       totalCommission: '15.00',
       netCommission: '12.50',
-      subIds: ['grupotechvip'],
+      utmContent: 'grupotechvip-extra',
     });
     expect(shopee).toMatchObject({
       platform: 'shopee',

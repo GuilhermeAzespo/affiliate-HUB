@@ -2,6 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
+import { waManager } from '../../channels/whatsapp/manager.js';
+import { exportConfigSnapshot, importConfigSnapshot } from '../../domain/backup.js';
 import { convertUrl } from '../../domain/converter.js';
 import { getProductHistory } from '../../domain/products.js';
 import { getDb } from '../../lib/db.js';
@@ -128,5 +130,23 @@ export async function registerGlobalRoutes(app: FastifyInstance): Promise<void> 
       sentLast7dByPlatform: byPlatform,
       sentLast7dByChannel: Array.from(byChannelMap.values()),
     };
+  });
+
+  r.get('/api/backup/export', { preHandler: [requireAuth] }, async () => {
+    return exportConfigSnapshot(getDb());
+  });
+
+  r.post('/api/backup/import', { preHandler: [requireAuth] }, async (req, reply) => {
+    try {
+      const db = getDb();
+      const res = await importConfigSnapshot(db, req.body);
+      const workspaces = await db.workspace.findMany({ select: { id: true } });
+      void waManager.reconnectAll(workspaces.map((w) => w.id)).catch(() => {});
+      return { ok: true, workspacesRestored: res.workspacesRestored };
+    } catch (err) {
+      return reply.code(400).send({
+        error: err instanceof Error ? err.message : 'Falha ao importar backup',
+      });
+    }
   });
 }

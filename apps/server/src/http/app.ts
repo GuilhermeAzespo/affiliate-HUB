@@ -10,6 +10,7 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from 'fastify-type-provider-zod';
+import { scheduleConfigBackup } from '../domain/backup.js';
 import { getDb } from '../lib/db.js';
 import { logger } from '../lib/logger.js';
 import { getRedis } from '../lib/redis.js';
@@ -76,6 +77,19 @@ export async function buildApp(): Promise<FastifyInstance> {
   await registerAnalyticsRoutes(app);
   await registerGlobalRoutes(app);
   await registerWsRoutes(app);
+
+  app.addHook('onResponse', (req, reply, done) => {
+    if (
+      reply.statusCode < 400 &&
+      ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) &&
+      (req.url.startsWith('/api/workspaces') || req.url.startsWith('/api/telegram'))
+    ) {
+      const allowEmpty =
+        req.method === 'DELETE' && /^\/api\/workspaces\/[^/?]+$/.test(req.url);
+      scheduleConfigBackup(getDb(), { allowEmpty });
+    }
+    done();
+  });
 
   // Frontend estático (quando buildado em apps/web/dist)
   const webDist = path.resolve(process.cwd(), '../web/dist');

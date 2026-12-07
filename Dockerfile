@@ -16,7 +16,10 @@ COPY packages/shared ./packages/shared
 COPY apps/server ./apps/server
 COPY apps/web ./apps/web
 
-RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" npx prisma generate --schema=apps/server/prisma/schema.prisma
+ENV CHECKPOINT_DISABLE=1
+ENV PRISMA_HIDE_UPDATE_MESSAGE=true
+
+RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" ./node_modules/.bin/prisma generate --schema=apps/server/prisma/schema.prisma
 RUN npm run build
 
 # ── Production Stage ───────────────────────────────────────────────────────────
@@ -29,6 +32,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-cert
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV DATA_DIR=/data
+ENV CHECKPOINT_DISABLE=1
+ENV PRISMA_HIDE_UPDATE_MESSAGE=true
 
 COPY package.json package-lock.json* ./
 COPY packages/shared/package.json ./packages/shared/
@@ -41,7 +46,7 @@ COPY --from=builder /app/apps/server/prisma ./apps/server/prisma
 COPY --from=builder /app/apps/server/dist ./apps/server/dist
 COPY --from=builder /app/apps/web/dist ./apps/web/dist
 
-RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" npx prisma generate --schema=apps/server/prisma/schema.prisma
+RUN DATABASE_URL="postgresql://build:build@localhost:5432/build" ./node_modules/.bin/prisma generate --schema=apps/server/prisma/schema.prisma
 RUN mkdir -p /data
 
 VOLUME ["/data"]
@@ -51,4 +56,4 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD curl -fsS http://127.0.0.1:3000/healthz || exit 1
 
-CMD ["sh", "-c", "npx prisma migrate deploy --schema=apps/server/prisma/schema.prisma && node apps/server/dist/main.js"]
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy --schema=apps/server/prisma/schema.prisma && node apps/server/dist/main.js"]

@@ -719,4 +719,13 @@ export const api = {
         method: 'DELETE',
       }),
   },
+
+  backup: {
+    export: () => request<Record<string, unknown>>('/api/backup/export'),
+    import: (snapshot: unknown) =>
+      request<{ ok: boolean; workspacesRestored: number }>('/api/backup/import', {
+        method: 'POST',
+        body: JSON.stringify(snapshot),
+      }),
+  },
 };

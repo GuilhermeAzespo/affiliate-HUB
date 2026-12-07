@@ -35,7 +35,7 @@ export function parseShopeeConversionNode(node: Record<string, unknown>): Parsed
   const amount = parseFloat(String(rawAmount));
   if (!Number.isFinite(amount)) return null;
 
-  const status = String(node.orderStatus ?? 'PENDING').trim();
+  const status = String(node.conversionStatus ?? node.orderStatus ?? 'PENDING').trim();
 
   let subId: string | null = null;
   if (Array.isArray(node.subIds) && node.subIds[0]) {
@@ -189,10 +189,10 @@ export async function syncAllCommissions(
               nodes {
                 conversionId
                 purchaseTime
-                orderStatus
+                conversionStatus
                 totalCommission
                 netCommission
-                subIds
+                utmContent
               }
             }
           }

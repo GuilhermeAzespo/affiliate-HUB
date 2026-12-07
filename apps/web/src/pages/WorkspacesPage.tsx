@@ -1,7 +1,7 @@
 import { WORKSPACE_PRESETS, type WorkspacePresetId } from '@ahub/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Plus, Trash2, Wifi, WifiOff } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { ArrowRight, Download, Plus, RefreshCw, Trash2, Upload, Wifi, WifiOff } from 'lucide-react';
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../components/ui/Badge.js';
 import { Button } from '../components/ui/Button.js';
@@ -22,10 +22,12 @@ export function WorkspacesPage() {
   const [color, setColor] = useState(WORKSPACE_PRESETS.tech.defaultColor);
   const [reuseAccounts, setReuseAccounts] = useState(true);
   const [sourceWorkspaceId, setSourceWorkspaceId] = useState('');
+  const [exportingBackup, setExportingBackup] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
   const { notify } = useToast();
   const queryClient = useQueryClient();
 
-  const { data: workspaces = [], isLoading } = useQuery({
+  const { data: workspaces = [], isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['workspaces'],
     queryFn: api.workspaces.list,
   });
@@ -96,6 +98,48 @@ export function WorkspacesPage() {
     createMutation.mutate();
   }
 
+  const importMutation = useMutation({
+    mutationFn: (raw: unknown) => api.backup.import(raw),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['workspaces'] });
+      notify(`${res.workspacesRestored} workspace(s) restaurado(s) do backup!`, 'success');
+    },
+    onError: (err) => {
+      notify(err instanceof ApiError ? err.message : 'Erro ao importar backup', 'error');
+    },
+  });
+
+  async function handleExportBackup() {
+    setExportingBackup(true);
+    try {
+      const snapshot = await api.backup.export();
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `afiliadohub-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      notify('Backup baixado com sucesso!', 'success');
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : 'Erro ao exportar backup', 'error');
+    } finally {
+      setExportingBackup(false);
+    }
+  }
+
+  async function handleImportFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as unknown;
+      importMutation.mutate(parsed);
+    } catch {
+      notify('Arquivo JSON de backup inválido.', 'error');
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -105,14 +149,54 @@ export function WorkspacesPage() {
             Cada workspace isola um nicho, suas contas de afiliado, grupos e sessão do WhatsApp.
           </p>
         </div>
-        <Button onClick={openCreateModal}>
-          <Plus className="h-4 w-4" />
-          <span>Novo Workspace</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={importInputRef}
+            type="file"
+            accept="application/json,.json"
+            onChange={(e) => void handleImportFile(e)}
+            className="hidden"
+          />
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={importMutation.isPending}
+            onClick={() => importInputRef.current?.click()}
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>{importMutation.isPending ? 'Restaurando...' : 'Importar Backup'}</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={exportingBackup}
+            onClick={() => void handleExportBackup()}
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>{exportingBackup ? 'Exportando...' : 'Exportar Backup'}</span>
+          </Button>
+          <Button onClick={openCreateModal}>
+            <Plus className="h-4 w-4" />
+            <span>Novo Workspace</span>
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (
         <div className="text-sm text-zinc-400">Carregando workspaces...</div>
+      ) : error ? (
+        <Card className="space-y-3 border-rose-500/30 bg-rose-500/5 py-10 text-center">
+          <p className="text-sm text-rose-300">
+            Falha ao carregar workspaces:{' '}
+            {error instanceof Error ? error.message : 'erro de comunicação'}
+          </p>
+          <div className="flex justify-center">
+            <Button size="sm" variant="secondary" disabled={isFetching} onClick={() => void refetch()}>
+              <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
+              <span>Tentar novamente</span>
+            </Button>
+          </div>
+        </Card>
       ) : workspaces.length === 0 ? (
         <Card className="py-12 text-center">
           <p className="text-sm text-zinc-400">Nenhum workspace cadastrado ainda.</p>
