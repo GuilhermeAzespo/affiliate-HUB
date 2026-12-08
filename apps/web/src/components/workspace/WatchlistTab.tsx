@@ -7,7 +7,7 @@ import { api, ApiError } from '../../lib/api.js';
 import { Badge } from '../ui/Badge.js';
 import { Button } from '../ui/Button.js';
 import { Card } from '../ui/Card.js';
-import { Input } from '../ui/Field.js';
+import { Input, Textarea } from '../ui/Field.js';
 import { Modal } from '../ui/Modal.js';
 import { useToast } from '../ui/Toast.js';
 import { Toggle } from '../ui/Toggle.js';
@@ -27,23 +27,60 @@ export function WatchlistTab({ workspaceId }: { workspaceId: string }) {
     queryFn: () => api.watchlist.list(workspaceId),
   });
 
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+
+  const urls = Array.from(
+    new Set(
+      url
+        .split(/[\s,]+/)
+        .map((u) => u.trim())
+        .filter((u) => /^https?:\/\//i.test(u)),
+    ),
+  );
+
+  // Adiciona um link por vez (sequencial) para não disparar várias consultas ao mesmo tempo.
   const createMutation = useMutation({
-    mutationFn: () =>
-      api.watchlist.create(workspaceId, {
-        url: url.trim(),
-        targetPrice: targetPrice.trim() ? Number(targetPrice) : null,
-        dropPercent: dropPercent.trim() ? Number(dropPercent) : null,
-        autoApprove,
-      }),
-    onSuccess: () => {
+    mutationFn: async () => {
+      const failures: string[] = [];
+      let added = 0;
+      setProgress({ done: 0, total: urls.length });
+      for (const [i, u] of urls.entries()) {
+        try {
+          await api.watchlist.create(workspaceId, {
+            url: u,
+            targetPrice: targetPrice.trim() ? Number(targetPrice) : null,
+            dropPercent: dropPercent.trim() ? Number(dropPercent) : null,
+            autoApprove,
+          });
+          added++;
+        } catch (err) {
+          failures.push(`${u.slice(0, 60)}… — ${err instanceof ApiError ? err.message : 'erro'}`);
+        }
+        setProgress({ done: i + 1, total: urls.length });
+      }
+      return { added, failures };
+    },
+    onSuccess: ({ added, failures }) => {
       void queryClient.invalidateQueries({ queryKey: ['watchlist', workspaceId] });
+      setProgress(null);
+      if (added > 0) {
+        notify(`${added} produto(s) adicionado(s) à Watchlist!`, 'success');
+      }
+      if (failures.length > 0) {
+        notify(
+          failures.length === 1 ? failures[0]! : `${failures.length} link(s) falharam. Primeiro: ${failures[0]}`,
+          'error',
+        );
+        return;
+      }
       setUrl('');
       setTargetPrice('');
       setModalOpen(false);
-      notify('Produto adicionado à Watchlist!', 'success');
     },
-    onError: (err) =>
-      notify(err instanceof ApiError ? err.message : 'Erro ao adicionar produto', 'error'),
+    onError: (err) => {
+      setProgress(null);
+      notify(err instanceof ApiError ? err.message : 'Erro ao adicionar produto', 'error');
+    },
   });
 
   const toggleMutation = useMutation({
@@ -64,7 +101,7 @@ export function WatchlistTab({ workspaceId }: { workspaceId: string }) {
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!url.trim()) return;
+    if (urls.length === 0) return;
     createMutation.mutate();
   }
 
@@ -74,10 +111,11 @@ export function WatchlistTab({ workspaceId }: { workspaceId: string }) {
         <div className="flex items-start gap-2.5">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
           <div>
-            <strong>Monitoramento de Queda de Preço:</strong> verifica automaticamente produtos da{' '}
-            <strong>Shopee</strong> e <strong>KaBuM!</strong> e dispara oferta prioritária quando
-            atinge o preço-alvo ou cai a % configurada. <em>Mercado Livre não usa polling</em> para
-            evitar bloqueio.
+            <strong>Monitoramento de Queda de Preço:</strong> verifica a cada ~2h produtos da{' '}
+            <strong>Shopee</strong>, <strong>KaBuM!</strong> e <strong>Mercado Livre</strong> e
+            dispara oferta prioritária quando atinge o preço-alvo ou cai a % configurada. No{' '}
+            <strong>Mercado Livre</strong> o monitoramento usa <em>somente a API oficial</em> (conecte
+            em Plataformas) — nunca acessa o site, para não gerar bloqueio.
           </div>
         </div>
       </div>
@@ -156,10 +194,15 @@ export function WatchlistTab({ workspaceId }: { workspaceId: string }) {
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Monitorar Queda de Preço">
         <form onSubmit={handleSubmit} className="space-y-4">
-          <Input
-            label="URL do produto (Shopee ou KaBuM!)"
-            type="url"
-            placeholder="https://www.kabum.com.br/produto/..."
+          <Textarea
+            label="Links dos produtos (um por linha)"
+            rows={5}
+            placeholder={'https://produto.mercadolivre.com.br/MLB-...\nhttps://www.kabum.com.br/produto/...\nhttps://shopee.com.br/...'}
+            hint={
+              urls.length > 0
+                ? `${urls.length} link(s) detectado(s). Shopee, KaBuM! ou Mercado Livre (com API conectada).`
+                : 'Shopee, KaBuM! ou Mercado Livre (com API conectada). Cole vários de uma vez.'
+            }
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             required
@@ -193,8 +236,12 @@ export function WatchlistTab({ workspaceId }: { workspaceId: string }) {
             <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>
               Cancelar
             </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
-              {createMutation.isPending ? 'Adicionando...' : 'Monitorar'}
+            <Button type="submit" disabled={createMutation.isPending || urls.length === 0}>
+              {createMutation.isPending
+                ? `Adicionando${progress ? ` ${progress.done}/${progress.total}` : '...'}`
+                : urls.length > 1
+                  ? `Monitorar ${urls.length} produtos`
+                  : 'Monitorar'}
             </Button>
           </div>
         </form>

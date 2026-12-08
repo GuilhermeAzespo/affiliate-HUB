@@ -5,6 +5,11 @@ const limiters = {
     minTime: 4000,
     maxConcurrent: 1,
   }),
+  // API oficial do ML: limite bem mais folgado que o site, mas mantemos ritmo educado.
+  mercadolivreApi: new Bottleneck({
+    minTime: 350,
+    maxConcurrent: 2,
+  }),
   shopee: new Bottleneck({
     minTime: 1200,
     maxConcurrent: 1,

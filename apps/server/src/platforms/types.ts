@@ -9,6 +9,16 @@ export interface PlatformAccountContext {
   cache?: CacheStore;
   fetchImpl?: FetchLike;
   skipRateLimit?: boolean;
+  /**
+   * Token OAuth da API oficial da plataforma (hoje só Mercado Livre).
+   * Retorna null quando a API não está conectada — o adapter usa o modo sem API.
+   */
+  getAccessToken?: () => Promise<string | null>;
+  /**
+   * Quando true, o adapter NÃO cai para raspagem de HTML se a API falhar.
+   * Usado em rotinas periódicas (watchlist), onde raspar repetidamente gera bloqueio.
+   */
+  apiOnly?: boolean;
 }
 
 export interface ProductInfo {

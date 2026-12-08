@@ -8,6 +8,7 @@ import { Button } from '../ui/Button.js';
 import { Card } from '../ui/Card.js';
 import { Input, Select } from '../ui/Field.js';
 import { useToast } from '../ui/Toast.js';
+import { MlOfficialApiCard } from './MlOfficialApiCard.js';
 
 function PlatformStatusMeta({ acc }: { acc?: PlatformSummary }) {
   if (!acc) return <Badge tone="neutral">Não configurada</Badge>;
@@ -365,6 +366,8 @@ export function PlatformsTab({ workspaceId }: { workspaceId: string }) {
           </Button>
         </div>
       </Card>
+
+      <MlOfficialApiCard workspaceId={workspaceId} />
 
       {/* Amazon Associados */}
       <Card className="space-y-4">

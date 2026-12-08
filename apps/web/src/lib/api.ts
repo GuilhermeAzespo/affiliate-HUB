@@ -70,6 +70,18 @@ export interface PlatformSummary {
   lastError: string | null;
 }
 
+export interface MlApiStatus {
+  connected: boolean;
+  userId?: string;
+  nickname?: string;
+  connectedAt?: string;
+  lastError?: string | null;
+  hasApp: boolean;
+  clientId: string | null;
+  redirectUri: string | null;
+  defaultRedirectUri: string | null;
+}
+
 export interface WorkspaceItem {
   id: string;
   name: string;
@@ -410,6 +422,23 @@ export const api = {
           method: 'POST',
           body: JSON.stringify({ sampleLink }),
         },
+      ),
+    mlApiStatus: (workspaceId: string) =>
+      request<MlApiStatus>(`/api/workspaces/${workspaceId}/platforms/mercadolivre/api`),
+    mlOAuthStart: (workspaceId: string) =>
+      request<{ url: string; redirectUri: string }>(
+        `/api/workspaces/${workspaceId}/platforms/mercadolivre/oauth/start`,
+        { method: 'POST' },
+      ),
+    mlOAuthComplete: (workspaceId: string, redirectUrl: string) =>
+      request<{ ok: boolean; nickname: string }>(
+        `/api/workspaces/${workspaceId}/platforms/mercadolivre/oauth/complete`,
+        { method: 'POST', body: JSON.stringify({ redirectUrl }) },
+      ),
+    mlOAuthDisconnect: (workspaceId: string) =>
+      request<{ ok: boolean }>(
+        `/api/workspaces/${workspaceId}/platforms/mercadolivre/oauth/disconnect`,
+        { method: 'POST' },
       ),
     copyFrom: (workspaceId: string, sourceWorkspaceId: string) =>
       request<{ ok: boolean; copied: number }>(

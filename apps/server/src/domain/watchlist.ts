@@ -50,16 +50,17 @@ export async function checkDueWatchlistItems(db: PrismaClient): Promise<number> 
     where: {
       active: true,
       product: {
-        platform: { in: ['shopee', 'kabum'] },
+        platform: { in: ['shopee', 'kabum', 'mercadolivre'] },
       },
       OR: [{ lastCheckedAt: null }, { lastCheckedAt: { lt: twoHoursAgo } }],
     },
     include: { product: true },
     orderBy: { lastCheckedAt: 'asc' },
-    take: 20,
+    take: 40,
   });
 
   let triggered = 0;
+  const mlApiByWorkspace = new Map<string, boolean>();
 
   for (const item of items) {
     const platform = item.product.platform as Platform;
@@ -68,6 +69,16 @@ export async function checkDueWatchlistItems(db: PrismaClient): Promise<number> 
 
     try {
       const ctx = await getPlatformAccountContext(db, item.workspaceId, platform);
+
+      if (platform === 'mercadolivre') {
+        // ML só é monitorado pela API oficial — nunca por raspagem periódica.
+        if (!mlApiByWorkspace.has(item.workspaceId)) {
+          mlApiByWorkspace.set(item.workspaceId, Boolean(await ctx.getAccessToken?.()));
+        }
+        if (!mlApiByWorkspace.get(item.workspaceId)) continue;
+        ctx.apiOnly = true;
+      }
+
       const info = await adapter.resolveProduct(ctx, item.product.canonicalUrl);
 
       await db.watchlistItem.update({
@@ -76,6 +87,8 @@ export async function checkDueWatchlistItems(db: PrismaClient): Promise<number> 
       });
 
       if (!info || info.price <= 0) continue;
+      // Anúncio pausado/encerrado (informado pela API do ML): não vale disparar oferta.
+      if (info.extra?.inactive) continue;
 
       await upsertProductAndSnapshot(db, info, 'watchlist');
 

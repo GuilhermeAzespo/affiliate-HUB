@@ -2,6 +2,14 @@ import { PlatformSchema } from '@ahub/shared';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import {
+  completeMlOAuth,
+  defaultMlRedirectUri,
+  disconnectMlApi,
+  parseOAuthRedirect,
+  readMlApiStatus,
+  startMlOAuth,
+} from '../../domain/mlAuth.js';
 import { getPlatformAccountContext } from '../../domain/offers.js';
 import { decryptJson, encryptJson } from '../../lib/crypto.js';
 import { getDb } from '../../lib/db.js';
@@ -208,6 +216,132 @@ export async function registerPlatformRoutes(app: FastifyInstance): Promise<void
         return reply.code(400).send({
           error: err instanceof Error ? err.message : 'Falha ao extrair parâmetros do link',
         });
+      }
+    },
+  );
+
+  // -------------------------------------------------------------------------
+  // Mercado Livre — API oficial (OAuth)
+  // -------------------------------------------------------------------------
+
+  r.get(
+    '/api/workspaces/:id/platforms/mercadolivre/api',
+    {
+      preHandler: [requireAuth],
+      schema: { params: z.object({ id: z.string().min(1) }) },
+    },
+    async (req) => {
+      const db = getDb();
+      const acc = await db.platformAccount.findUnique({
+        where: { workspaceId_platform: { workspaceId: req.params.id, platform: 'mercadolivre' } },
+      });
+      const config = (acc?.config as Record<string, unknown>) ?? {};
+      let creds: Record<string, unknown> = {};
+      if (acc?.credentialsEnc) {
+        try {
+          creds = decryptJson(acc.credentialsEnc);
+        } catch {
+          creds = {};
+        }
+      }
+      const customRedirect = String(config.mlRedirectUri ?? '').trim();
+      return {
+        ...readMlApiStatus(config),
+        hasApp: Boolean(creds.mlClientId && creds.mlClientSecret),
+        clientId: creds.mlClientId ? String(creds.mlClientId) : null,
+        redirectUri: customRedirect || defaultMlRedirectUri(),
+        defaultRedirectUri: defaultMlRedirectUri(),
+      };
+    },
+  );
+
+  r.post(
+    '/api/workspaces/:id/platforms/mercadolivre/oauth/start',
+    {
+      preHandler: [requireAuth],
+      schema: { params: z.object({ id: z.string().min(1) }) },
+    },
+    async (req, reply) => {
+      try {
+        return await startMlOAuth(getDb(), req.params.id);
+      } catch (err) {
+        return reply.code(400).send({
+          error: err instanceof Error ? err.message : 'Falha ao iniciar conexão com o Mercado Livre',
+        });
+      }
+    },
+  );
+
+  r.post(
+    '/api/workspaces/:id/platforms/mercadolivre/oauth/complete',
+    {
+      preHandler: [requireAuth],
+      schema: {
+        params: z.object({ id: z.string().min(1) }),
+        body: z.object({ redirectUrl: z.string().min(1) }),
+      },
+    },
+    async (req, reply) => {
+      const parsed = parseOAuthRedirect(req.body.redirectUrl);
+      if (!parsed) {
+        return reply.code(400).send({
+          error: 'Cole a URL completa da barra de endereço (ela contém ?code=...&state=...).',
+        });
+      }
+      try {
+        const res = await completeMlOAuth(getDb(), parsed);
+        if (res.workspaceId !== req.params.id) {
+          return reply.code(400).send({ error: 'Esta autorização foi iniciada em outro workspace.' });
+        }
+        return { ok: true, nickname: res.nickname };
+      } catch (err) {
+        return reply.code(400).send({
+          error: err instanceof Error ? err.message : 'Falha ao concluir a conexão',
+        });
+      }
+    },
+  );
+
+  r.post(
+    '/api/workspaces/:id/platforms/mercadolivre/oauth/disconnect',
+    {
+      preHandler: [requireAuth],
+      schema: { params: z.object({ id: z.string().min(1) }) },
+    },
+    async (req) => {
+      await disconnectMlApi(getDb(), req.params.id);
+      return { ok: true };
+    },
+  );
+
+  // Callback público: o navegador chega aqui vindo do Mercado Livre. A segurança vem do
+  // `state` (aleatório, de uso único, expira em 20 min e amarrado ao workspace) + PKCE.
+  r.get(
+    '/api/ml/oauth/callback',
+    {
+      schema: {
+        querystring: z.object({
+          code: z.string().optional(),
+          state: z.string().optional(),
+          error: z.string().optional(),
+          error_description: z.string().optional(),
+        }),
+      },
+    },
+    async (req, reply) => {
+      const { code, state, error, error_description: errorDescription } = req.query;
+      if (error || !code || !state) {
+        const msg = errorDescription || error || 'Autorização não concluída';
+        return reply.redirect(`/workspaces?mlError=${encodeURIComponent(msg)}`);
+      }
+      try {
+        const res = await completeMlOAuth(getDb(), { code, state });
+        return reply.redirect(
+          `/workspaces/${encodeURIComponent(res.workspaceId)}?tab=platforms&ml=connected`,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Falha ao conectar';
+        return reply.redirect(`/workspaces?mlError=${encodeURIComponent(msg)}`);
       }
     },
   );

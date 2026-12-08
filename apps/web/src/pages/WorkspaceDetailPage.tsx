@@ -13,8 +13,8 @@ import {
   Save,
   Search,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Badge } from '../components/ui/Badge.js';
 import { Button } from '../components/ui/Button.js';
 import { Input } from '../components/ui/Field.js';
@@ -45,14 +45,43 @@ type TabId =
   | 'template'
   | 'settings';
 
+const TAB_IDS: TabId[] = [
+  'offers',
+  'channels',
+  'sources',
+  'rules',
+  'watchlist',
+  'platforms',
+  'whatsapp',
+  'template',
+  'settings',
+];
+
 export function WorkspaceDetailPage() {
   const { id = '' } = useParams();
-  const [activeTab, setActiveTab] = useState<TabId>('offers');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') as TabId | null;
+  const [activeTab, setActiveTab] = useState<TabId>(
+    initialTab && TAB_IDS.includes(initialTab) ? initialTab : 'offers',
+  );
   const [editOpen, setEditOpen] = useState(false);
   const [editName, setEditName] = useState('');
   const [editColor, setEditColor] = useState(PRESET_COLORS[0]);
   const { notify } = useToast();
   const queryClient = useQueryClient();
+
+  // Retorno do OAuth do Mercado Livre (?tab=platforms&ml=connected)
+  useEffect(() => {
+    if (searchParams.get('ml') === 'connected') {
+      notify('API oficial do Mercado Livre conectada!', 'success');
+      void queryClient.invalidateQueries({ queryKey: ['ml-api', id] });
+      void queryClient.invalidateQueries({ queryKey: ['platforms', id] });
+    }
+    if (searchParams.has('tab') || searchParams.has('ml')) {
+      setSearchParams({}, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const { data: workspace, isLoading, error } = useQuery({
     queryKey: ['workspace', id],

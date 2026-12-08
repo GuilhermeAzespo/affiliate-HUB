@@ -9,6 +9,7 @@ import type { Offer, PrismaClient, Product } from '@prisma/client';
 import { decryptJson } from '../lib/crypto.js';
 import type { PlatformAccountContext, ProductInfo } from '../platforms/types.js';
 import { scoreDeal } from './deals.js';
+import { getMlAccessToken } from './mlAuth.js';
 import { getProductHistory, upsertProductAndSnapshot } from './products.js';
 
 export function parseWorkspaceSettings(raw: unknown): WorkspaceSettings {
@@ -45,6 +46,9 @@ export async function getPlatformAccountContext(
     workspaceId,
     config: (account.config as Record<string, unknown>) ?? {},
     credentials,
+    ...(platform === 'mercadolivre'
+      ? { getAccessToken: () => getMlAccessToken(db, workspaceId) }
+      : {}),
   };
 }
 

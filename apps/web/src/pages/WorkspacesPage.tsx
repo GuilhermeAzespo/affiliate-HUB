@@ -1,8 +1,8 @@
 import { WORKSPACE_PRESETS, type WorkspacePresetId } from '@ahub/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Download, Edit3, Plus, RefreshCw, Save, Trash2, Upload, Wifi, WifiOff } from 'lucide-react';
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Badge } from '../components/ui/Badge.js';
 import { Button } from '../components/ui/Button.js';
 import { Card } from '../components/ui/Card.js';
@@ -29,6 +29,17 @@ export function WorkspacesPage() {
   const importInputRef = useRef<HTMLInputElement>(null);
   const { notify } = useToast();
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Erro devolvido pelo callback OAuth do Mercado Livre
+  useEffect(() => {
+    const mlError = searchParams.get('mlError');
+    if (mlError) {
+      notify(`Mercado Livre: ${mlError}`, 'error');
+      setSearchParams({}, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const { data: workspaces = [], isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['workspaces'],

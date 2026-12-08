@@ -10,6 +10,14 @@ import type {
   PlatformAdapter,
   ProductInfo,
 } from '../types.js';
+import {
+  getCatalogProduct,
+  getItemSalePrice,
+  getItems,
+  getMe,
+  mapMlCatalogToProduct,
+  mapMlItemToProduct,
+} from './api.js';
 
 const ML_CACHE_TTL_SECONDS = 6 * 60 * 60;
 
@@ -352,6 +360,88 @@ export function parseMlSocialHtml(html: string): ProductInfo | null {
   return null;
 }
 
+/** Cache curto: a API é barata e a watchlist precisa de preço fresco. */
+const ML_API_CACHE_TTL_SECONDS = 20 * 60;
+
+type MlApiTarget =
+  | { kind: 'item'; id: string }
+  | { kind: 'catalog'; id: string };
+
+/** Decide qual recurso da API consultar para uma URL já normalizada por parseUrl. */
+export function pickMlApiTarget(parsed: ParsedPlatformUrl): MlApiTarget | null {
+  let filterItemId: string | undefined = parsed.extra?.itemId;
+  let path = '';
+  try {
+    const u = new URL(parsed.canonicalUrl);
+    path = u.pathname;
+    filterItemId ??= u.searchParams.get('pdp_filters')?.match(/item_id:(MLB\d+)/i)?.[1]?.toUpperCase();
+  } catch {
+    // ignore
+  }
+
+  if (filterItemId) return { kind: 'item', id: filterItemId };
+  const catalogMatch = path.match(/\/p\/(MLB\d+)/i);
+  if (catalogMatch?.[1]) return { kind: 'catalog', id: catalogMatch[1].toUpperCase() };
+  if (/^MLB\d+$/i.test(parsed.externalId)) return { kind: 'item', id: parsed.externalId.toUpperCase() };
+  // MLBU (user product) sem item_id: a API não resolve de forma direta → plano B.
+  return null;
+}
+
+async function resolveViaOfficialApi(
+  ctx: PlatformAccountContext,
+  parsed: ParsedPlatformUrl,
+  cache: CacheStore,
+): Promise<ProductInfo | null> {
+  const target = pickMlApiTarget(parsed);
+  if (!target) return null;
+
+  const cacheKey = `ahub:ml:api:${parsed.externalId}`;
+  const cached = await cache.get(cacheKey);
+  if (cached) {
+    try {
+      return JSON.parse(cached) as ProductInfo;
+    } catch {
+      // ignore invalid cache
+    }
+  }
+
+  const accessToken = await ctx.getAccessToken?.();
+  if (!accessToken) return null;
+  const opts = { accessToken, fetchImpl: ctx.fetchImpl, skipRateLimit: ctx.skipRateLimit };
+
+  try {
+    let product: ProductInfo | null = null;
+    if (target.kind === 'catalog') {
+      const catalog = await getCatalogProduct(target.id, opts);
+      product = mapMlCatalogToProduct(catalog, parsed.canonicalUrl);
+    } else {
+      const [item] = await getItems([target.id], opts);
+      if (item) {
+        const salePrice = await getItemSalePrice(item.id, opts);
+        product = mapMlItemToProduct(item, parsed.canonicalUrl, salePrice);
+      }
+    }
+
+    if (!product || product.price <= 0) {
+      logger.info(
+        { externalId: parsed.externalId, target },
+        '[ML API] Produto sem preço na API — tentando plano B',
+      );
+      return null;
+    }
+
+    const result: ProductInfo = { ...product, externalId: parsed.externalId };
+    await cache.set(cacheKey, JSON.stringify(result), ML_API_CACHE_TTL_SECONDS);
+    return result;
+  } catch (err) {
+    logger.warn(
+      { err, externalId: parsed.externalId, target },
+      '[ML API] Falha na API oficial — tentando plano B',
+    );
+    return null;
+  }
+}
+
 const RESERVED_ML_SEGMENTS = new Set([
   'gz',
   'up',
@@ -488,6 +578,14 @@ export const mercadoLivreAdapter: PlatformAdapter = {
 
     const cache = ctx.cache ?? getDefaultCache();
     const isSocialProfile = parsed.extra?.isSocialProfile === 'true';
+
+    // 1º: API oficial (quando conectada). Raspagem fica só como plano B.
+    if (!isSocialProfile && ctx.getAccessToken) {
+      const viaApi = await resolveViaOfficialApi(ctx, parsed, cache);
+      if (viaApi) return viaApi;
+    }
+    if (ctx.apiOnly) return null;
+
     const cacheKey = isSocialProfile
       ? `ahub:ml:social:${parsed.externalId}`
       : `ahub:ml:prod:${parsed.externalId}`;
@@ -703,9 +801,23 @@ export const mercadoLivreAdapter: PlatformAdapter = {
         message: 'Cole um link meli.la gerado por você para extrair matt_word e matt_tool',
       };
     }
-    return {
-      ok: true,
-      message: `Mercado Livre configurado (matt_word=${mattWord}, matt_tool=${mattTool})`,
-    };
+
+    const linkPart = `Links de afiliado OK (matt_word=${mattWord}, matt_tool=${mattTool})`;
+    const accessToken = await ctx.getAccessToken?.();
+    if (!accessToken) {
+      return {
+        ok: true,
+        message: `${linkPart}. API oficial não conectada — dados de produto via modo sem API.`,
+      };
+    }
+    try {
+      const me = await getMe({ accessToken, fetchImpl: ctx.fetchImpl, skipRateLimit: true });
+      return { ok: true, message: `${linkPart}. API oficial conectada como ${me.nickname}.` };
+    } catch (err) {
+      return {
+        ok: false,
+        message: `${linkPart}, mas a API oficial falhou: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
   },
 };

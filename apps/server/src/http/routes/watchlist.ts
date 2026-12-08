@@ -46,19 +46,26 @@ export async function registerWatchlistRoutes(app: FastifyInstance): Promise<voi
         return reply.code(400).send({ error: 'URL não reconhecida ou loja não suportada' });
       }
 
-      if (match.adapter.id === 'mercadolivre') {
-        return reply.code(400).send({
-          error:
-            'Watchlist periódica está desativada para Mercado Livre para evitar polling e proteger sua conta contra banimento.',
-        });
-      }
-
       const db = getDb();
       const ctx = await getPlatformAccountContext(db, workspaceId, match.adapter.id);
+
+      if (match.adapter.id === 'mercadolivre') {
+        if (!(await ctx.getAccessToken?.())) {
+          return reply.code(400).send({
+            error:
+              'Para monitorar produtos do Mercado Livre, conecte a API oficial em Plataformas → Mercado Livre. Sem a API, a watchlist de ML fica desligada para não gerar bloqueio.',
+          });
+        }
+        ctx.apiOnly = true;
+      }
+
       const info = await match.adapter.resolveProduct(ctx, match.resolvedUrl);
       if (!info || info.price <= 0) {
         return reply.code(400).send({
-          error: 'Não foi possível capturar o preço atual deste produto.',
+          error:
+            match.adapter.id === 'mercadolivre'
+              ? 'A API do Mercado Livre não retornou preço para este link. Use o link do anúncio (MLB-...) ou da página do produto (/p/MLB...).'
+              : 'Não foi possível capturar o preço atual deste produto.',
         });
       }
 
