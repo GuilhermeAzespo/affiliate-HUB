@@ -52,6 +52,7 @@ export interface IngestProductOptions {
   coupon?: string | null;
   sourceId?: string | null;
   sourceText?: string | null;
+  searchRuleId?: string | null;
   forceStatus?: OfferStatus;
   priority?: number;
 }
@@ -124,6 +125,7 @@ export async function ingestProduct(
         dealFlags: deal.flags,
         baseUrl: info.canonicalUrl,
         coupon: opts.coupon ?? existingOffer.coupon,
+        searchRuleId: opts.searchRuleId ?? existingOffer.searchRuleId,
         priority: opts.priority != null ? Math.max(existingOffer.priority, opts.priority) : existingOffer.priority,
         status:
           opts.forceStatus === 'approved' || targetStatus === 'approved'
@@ -151,6 +153,7 @@ export async function ingestProduct(
       coupon: opts.coupon ?? null,
       sourceId: opts.sourceId ?? null,
       sourceText: opts.sourceText ?? null,
+      searchRuleId: opts.searchRuleId ?? null,
       expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
     },
   });

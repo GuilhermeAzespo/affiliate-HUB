@@ -8,6 +8,7 @@ import {
 } from '@ahub/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowUpCircle,
   Check,
   CheckCheck,
   Edit3,
@@ -66,6 +67,7 @@ export function OffersTab({
 
   const [statusFilter, setStatusFilter] = useState<OfferStatus | ''>('');
   const [platformFilter, setPlatformFilter] = useState<Platform | ''>('');
+  const [ruleFilter, setRuleFilter] = useState('');
   const [minScore, setMinScore] = useState(0);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -79,22 +81,29 @@ export function OffersTab({
   const [editPrice, setEditPrice] = useState('');
   const [editOriginalPrice, setEditOriginalPrice] = useState('');
   const [editCoupon, setEditCoupon] = useState('');
+  const [editPriority, setEditPriority] = useState('0');
   const [editCopy, setEditCopy] = useState('');
 
   const [sendNowOffer, setSendNowOffer] = useState<OfferItem | null>(null);
   const [selectedChannelIds, setSelectedChannelIds] = useState<string[]>([]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['offers', workspaceId, statusFilter, platformFilter, minScore, search, page],
+    queryKey: ['offers', workspaceId, statusFilter, platformFilter, ruleFilter, minScore, search, page],
     queryFn: () =>
       api.offers.list(workspaceId, {
         status: statusFilter,
         platform: platformFilter,
+        searchRuleId: ruleFilter || undefined,
         minScore,
         search: search.trim() || undefined,
         page,
         limit: 24,
       }),
+  });
+
+  const { data: searchRules = [] } = useQuery({
+    queryKey: ['search-rules', workspaceId],
+    queryFn: () => api.searchRules.list(workspaceId),
   });
 
   const { data: channels = [] } = useQuery({
@@ -190,6 +199,7 @@ export function OffersTab({
     setEditPrice(offer.price > 0 ? String(offer.price) : '');
     setEditOriginalPrice(offer.originalPrice != null ? String(offer.originalPrice) : '');
     setEditCoupon(offer.coupon ?? '');
+    setEditPriority(String(offer.priority ?? 0));
     setEditCopy(offer.copy ?? '');
   }
 
@@ -233,7 +243,7 @@ export function OffersTab({
       {/* Filtros */}
       <Card>
         <div className="grid gap-3 md:grid-cols-12">
-          <div className="md:col-span-4">
+          <div className="md:col-span-3">
             <Input
               placeholder="Buscar por título..."
               value={search}
@@ -243,7 +253,7 @@ export function OffersTab({
               }}
             />
           </div>
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <Select<OfferStatus | ''>
               value={statusFilter}
               onChange={(v) => {
@@ -259,7 +269,7 @@ export function OffersTab({
               ]}
             />
           </div>
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <Select<Platform | ''>
               value={platformFilter}
               onChange={(v) => {
@@ -271,6 +281,22 @@ export function OffersTab({
                 ...PLATFORMS.map((pl) => ({
                   value: pl,
                   label: PLATFORM_NAMES[pl],
+                })),
+              ]}
+            />
+          </div>
+          <div className="md:col-span-3">
+            <Select<string>
+              value={ruleFilter}
+              onChange={(v) => {
+                setRuleFilter(v);
+                setPage(1);
+              }}
+              options={[
+                { value: '', label: 'Todas as categorias' },
+                ...searchRules.map((sr) => ({
+                  value: sr.id,
+                  label: sr.priority > 0 ? `${sr.name} (P${sr.priority})` : sr.name,
                 })),
               ]}
             />
@@ -369,7 +395,18 @@ export function OffersTab({
             <span className="text-xs font-medium text-violet-200">
               {selectedIds.length} oferta(s) selecionada(s)
             </span>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={bulkMutation.isPending}
+                onClick={() =>
+                  bulkMutation.mutate({ action: 'prioritize', priority: 100, ids: selectedIds })
+                }
+              >
+                <ArrowUpCircle className="h-3.5 w-3.5 text-amber-400" />
+                <span>Priorizar ({selectedIds.length})</span>
+              </Button>
               <Button
                 size="sm"
                 variant="success"
@@ -446,6 +483,15 @@ export function OffersTab({
                       >
                         Score {offer.dealScore}
                       </Badge>
+                      {offer.priority > 0 && (
+                        <Badge tone="amber">
+                          <ArrowUpCircle className="h-3 w-3" />
+                          <span>P{offer.priority}</span>
+                        </Badge>
+                      )}
+                      {offer.searchRule && (
+                        <Badge tone="neutral">{offer.searchRule.name}</Badge>
+                      )}
                     </div>
                     <a
                       href={offer.baseUrl}
@@ -765,12 +811,22 @@ export function OffersTab({
               onChange={(e) => setEditOriginalPrice(e.target.value)}
             />
           </div>
-          <Input
-            label="Cupom"
-            placeholder="Ex: OFERTA15"
-            value={editCoupon}
-            onChange={(e) => setEditCoupon(e.target.value)}
-          />
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Cupom"
+              placeholder="Ex: OFERTA15"
+              value={editCoupon}
+              onChange={(e) => setEditCoupon(e.target.value)}
+            />
+            <Input
+              label="Prioridade (0–1000)"
+              type="number"
+              min={0}
+              max={1000}
+              value={editPriority}
+              onChange={(e) => setEditPriority(e.target.value)}
+            />
+          </div>
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-medium text-zinc-300">
@@ -821,6 +877,7 @@ export function OffersTab({
                         ? parsedOrig
                         : null,
                     coupon: editCoupon.trim() || null,
+                    priority: Math.max(0, Math.min(1000, Number(editPriority) || 0)),
                     copy: editCopy.trim() || null,
                   },
                 });
@@ -902,6 +959,9 @@ export function OffersTab({
               {statusFilter && statusFilter !== 'sent' ? STATUS_LABELS[statusFilter] : 'Pendente'}
             </strong>
             {platformFilter ? ` · Loja: ${PLATFORM_NAMES[platformFilter]}` : ''}
+            {ruleFilter
+              ? ` · Categoria: ${searchRules.find((r) => r.id === ruleFilter)?.name ?? ruleFilter}`
+              : ''}
             {minScore > 0 ? ` · Score ≥ ${minScore}` : ''}
             {search.trim() ? ` · Busca: "${search.trim()}"` : ''}
           </div>
@@ -920,6 +980,7 @@ export function OffersTab({
                   filters: {
                     status: statusFilter || 'pending',
                     platform: platformFilter || undefined,
+                    searchRuleId: ruleFilter || undefined,
                     minScore: minScore || undefined,
                     search: search.trim() || undefined,
                   },

@@ -18,8 +18,38 @@ const SearchRuleBody = z.object({
   minCommission: z.number().min(0).max(1).nullable().optional(),
   sort: z.string().nullable().optional(),
   intervalMinutes: z.number().int().min(15).max(1440).default(180),
+  priority: z.number().int().min(0).max(1000).default(0),
   enabled: z.boolean().default(true),
 });
+
+async function applyPriorityToRuleOffers(
+  workspaceId: string,
+  rule: { id: string; keywords: string[] },
+  priority: number,
+): Promise<number> {
+  const db = getDb();
+  const keywordFilters = rule.keywords
+    .map((kw) => kw.trim())
+    .filter(Boolean)
+    .map((kw) => ({ product: { title: { contains: kw, mode: 'insensitive' as const } } }));
+
+  const where = {
+    workspaceId,
+    status: { in: ['pending' as const, 'approved' as const] },
+    OR: [
+      { searchRuleId: rule.id },
+      ...(keywordFilters.length > 0
+        ? [{ searchRuleId: null, OR: keywordFilters }]
+        : []),
+    ],
+  };
+
+  const res = await db.offer.updateMany({
+    where,
+    data: { priority },
+  });
+  return res.count;
+}
 
 export async function registerSearchRuleRoutes(app: FastifyInstance): Promise<void> {
   const r = app.withTypeProvider<ZodTypeProvider>();
@@ -33,7 +63,7 @@ export async function registerSearchRuleRoutes(app: FastifyInstance): Promise<vo
     async (req) => {
       return getDb().searchRule.findMany({
         where: { workspaceId: req.params.id },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ priority: 'desc' }, { createdAt: 'desc' }],
       });
     },
   );
@@ -81,10 +111,20 @@ export async function registerSearchRuleRoutes(app: FastifyInstance): Promise<vo
       });
       if (!existing) return reply.code(404).send({ error: 'Regra não encontrada' });
 
-      return db.searchRule.update({
+      const updated = await db.searchRule.update({
         where: { id: existing.id },
         data: req.body,
       });
+
+      if (req.body.priority !== undefined && req.body.priority !== existing.priority) {
+        await applyPriorityToRuleOffers(
+          req.params.id,
+          { id: updated.id, keywords: updated.keywords },
+          updated.priority,
+        );
+      }
+
+      return updated;
     },
   );
 
@@ -120,12 +160,50 @@ export async function registerSearchRuleRoutes(app: FastifyInstance): Promise<vo
   );
 
   r.post(
+    '/api/workspaces/:id/search-rules/:rid/prioritize-offers',
+    {
+      preHandler: [requireAuth],
+      schema: {
+        params: z.object({ id: z.string().min(1), rid: z.string().min(1) }),
+        body: z
+          .object({
+            priority: z.number().int().min(0).max(1000).optional(),
+          })
+          .optional(),
+      },
+    },
+    async (req, reply) => {
+      const db = getDb();
+      const existing = await db.searchRule.findFirst({
+        where: { id: req.params.rid, workspaceId: req.params.id },
+      });
+      if (!existing) return reply.code(404).send({ error: 'Regra não encontrada' });
+
+      const targetPriority = req.body?.priority ?? existing.priority;
+      if (targetPriority !== existing.priority) {
+        await db.searchRule.update({
+          where: { id: existing.id },
+          data: { priority: targetPriority },
+        });
+      }
+
+      const updated = await applyPriorityToRuleOffers(
+        req.params.id,
+        { id: existing.id, keywords: existing.keywords },
+        targetPriority,
+      );
+
+      return { ok: true, updated, priority: targetPriority };
+    },
+  );
+
+  r.post(
     '/api/workspaces/:id/search-rules/apply-preset',
     {
       preHandler: [requireAuth],
       schema: {
         params: z.object({ id: z.string().min(1) }),
-        body: z.object({ preset: z.enum(['tech', 'casa']) }),
+        body: z.object({ preset: z.enum(['tech', 'casa', 'natal']) }),
       },
     },
     async (req) => {
@@ -151,6 +229,7 @@ export async function registerSearchRuleRoutes(app: FastifyInstance): Promise<vo
             minPrice: rule.minPrice,
             maxPrice: rule.maxPrice,
             intervalMinutes: rule.intervalMinutes,
+            priority: rule.priority ?? 0,
             enabled: true,
           })),
         });

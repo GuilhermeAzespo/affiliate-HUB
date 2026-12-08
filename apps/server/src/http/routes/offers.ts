@@ -21,6 +21,7 @@ export async function registerOfferRoutes(app: FastifyInstance): Promise<void> {
           status: OfferStatusSchema.optional(),
           platform: PlatformSchema.optional(),
           minScore: z.coerce.number().int().min(0).max(100).optional(),
+          searchRuleId: z.string().min(1).optional(),
           search: z.string().optional(),
           page: z.coerce.number().int().min(1).default(1),
           limit: z.coerce.number().int().min(1).max(100).default(30),
@@ -29,11 +30,12 @@ export async function registerOfferRoutes(app: FastifyInstance): Promise<void> {
     },
     async (req) => {
       const db = getDb();
-      const { status, platform, minScore, search, page, limit } = req.query;
+      const { status, platform, minScore, searchRuleId, search, page, limit } = req.query;
 
       const where = {
         workspaceId: req.params.id,
         ...(status ? { status } : {}),
+        ...(searchRuleId ? { searchRuleId } : {}),
         ...(minScore != null ? { dealScore: { gte: minScore } } : {}),
         ...(platform || search
           ? {
@@ -50,6 +52,7 @@ export async function registerOfferRoutes(app: FastifyInstance): Promise<void> {
           where,
           include: {
             product: true,
+            searchRule: { select: { id: true, name: true, priority: true } },
             dispatches: {
               select: { id: true, channelId: true, status: true, sentAt: true, error: true },
             },
@@ -238,7 +241,8 @@ export async function registerOfferRoutes(app: FastifyInstance): Promise<void> {
       schema: {
         params: z.object({ id: z.string().min(1) }),
         body: z.object({
-          action: z.enum(['approve', 'reject']),
+          action: z.enum(['approve', 'reject', 'prioritize']),
+          priority: z.number().int().min(0).max(1000).optional(),
           ids: z.array(z.string().min(1)).min(1).max(500).optional(),
           allMatching: z.boolean().optional(),
           filters: z
@@ -246,6 +250,7 @@ export async function registerOfferRoutes(app: FastifyInstance): Promise<void> {
               status: OfferStatusSchema.optional(),
               platform: PlatformSchema.optional(),
               minScore: z.number().int().min(0).max(100).optional(),
+              searchRuleId: z.string().min(1).optional(),
               search: z.string().optional(),
             })
             .optional(),
@@ -253,30 +258,40 @@ export async function registerOfferRoutes(app: FastifyInstance): Promise<void> {
       },
     },
     async (req, reply) => {
-      const { action, ids, allMatching, filters } = req.body;
+      const { action, priority, ids, allMatching, filters } = req.body;
       if ((!ids || ids.length === 0) && allMatching !== true) {
         return reply
           .code(400)
           .send({ error: 'Informe ids ou allMatching: true para ação em massa' });
       }
 
-      const status = action === 'approve' ? 'approved' : 'rejected';
+      const data =
+        action === 'prioritize'
+          ? { priority: priority ?? 100 }
+          : { status: action === 'approve' ? ('approved' as const) : ('rejected' as const) };
 
       const where =
         ids && ids.length > 0
           ? {
               workspaceId: req.params.id,
               id: { in: ids },
-              status: { not: 'sent' as const },
+              ...(action === 'prioritize' ? {} : { status: { not: 'sent' as const } }),
               ...(action === 'approve' ? { price: { gt: 0 } } : {}),
             }
           : {
               workspaceId: req.params.id,
-              status:
-                filters?.status && filters.status !== 'sent'
-                  ? filters.status
-                  : ('pending' as const),
+              ...(action === 'prioritize'
+                ? filters?.status
+                  ? { status: filters.status }
+                  : { status: { in: ['pending' as const, 'approved' as const] } }
+                : {
+                    status:
+                      filters?.status && filters.status !== 'sent'
+                        ? filters.status
+                        : ('pending' as const),
+                  }),
               ...(action === 'approve' ? { price: { gt: 0 } } : {}),
+              ...(filters?.searchRuleId ? { searchRuleId: filters.searchRuleId } : {}),
               ...(filters?.minScore != null && filters.minScore > 0
                 ? { dealScore: { gte: filters.minScore } }
                 : {}),
@@ -294,7 +309,7 @@ export async function registerOfferRoutes(app: FastifyInstance): Promise<void> {
 
       const res = await getDb().offer.updateMany({
         where,
-        data: { status },
+        data,
       });
       return { ok: true, count: res.count };
     },

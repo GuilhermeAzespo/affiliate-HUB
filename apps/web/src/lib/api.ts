@@ -108,6 +108,7 @@ export interface SearchRuleItem {
   minCommission: number | null;
   sort: string | null;
   intervalMinutes: number;
+  priority: number;
   enabled: boolean;
   lastRunAt: string | null;
 }
@@ -182,6 +183,7 @@ export interface OfferItem {
   createdAt: string;
   updatedAt: string;
   product: ProductItem;
+  searchRule?: { id: string; name: string; priority: number } | null;
   dispatches: OfferDispatchSummary[];
 }
 
@@ -361,7 +363,7 @@ export const api = {
     create: (body: {
       name: string;
       color?: string;
-      preset?: 'blank' | 'tech' | 'casa';
+      preset?: 'blank' | 'tech' | 'casa' | 'natal';
       copyPlatformsFromWorkspaceId?: string;
     }) =>
       request<WorkspaceItem>('/api/workspaces', {
@@ -448,12 +450,20 @@ export const api = {
         `/api/workspaces/${workspaceId}/search-rules/${rid}/run`,
         { method: 'POST' },
       ),
-    applyPreset: (workspaceId: string, preset: 'tech' | 'casa') =>
+    applyPreset: (workspaceId: string, preset: 'tech' | 'casa' | 'natal') =>
       request<{ ok: boolean; created: number }>(
         `/api/workspaces/${workspaceId}/search-rules/apply-preset`,
         {
           method: 'POST',
           body: JSON.stringify({ preset }),
+        },
+      ),
+    prioritizeOffers: (workspaceId: string, rid: string, priority?: number) =>
+      request<{ ok: boolean; updated: number; priority: number }>(
+        `/api/workspaces/${workspaceId}/search-rules/${rid}/prioritize-offers`,
+        {
+          method: 'POST',
+          body: JSON.stringify(priority != null ? { priority } : {}),
         },
       ),
   },
@@ -530,6 +540,7 @@ export const api = {
         status?: OfferStatus | '';
         platform?: Platform | '';
         minScore?: number;
+        searchRuleId?: string;
         search?: string;
         page?: number;
         limit?: number;
@@ -541,6 +552,7 @@ export const api = {
       if (params.minScore != null && params.minScore > 0) {
         qs.set('minScore', String(params.minScore));
       }
+      if (params.searchRuleId) qs.set('searchRuleId', params.searchRuleId);
       if (params.search) qs.set('search', params.search);
       if (params.page) qs.set('page', String(params.page));
       if (params.limit) qs.set('limit', String(params.limit));
@@ -576,13 +588,15 @@ export const api = {
     bulk: (
       workspaceId: string,
       body: {
-        action: 'approve' | 'reject';
+        action: 'approve' | 'reject' | 'prioritize';
+        priority?: number;
         ids?: string[];
         allMatching?: boolean;
         filters?: {
           status?: OfferStatus | '';
           platform?: Platform | '';
           minScore?: number;
+          searchRuleId?: string;
           search?: string;
         };
       },
@@ -594,6 +608,7 @@ export const api = {
             ...(body.filters.minScore != null && body.filters.minScore > 0
               ? { minScore: body.filters.minScore }
               : {}),
+            ...(body.filters.searchRuleId ? { searchRuleId: body.filters.searchRuleId } : {}),
             ...(body.filters.search?.trim() ? { search: body.filters.search.trim() } : {}),
           }
         : undefined;
@@ -604,6 +619,7 @@ export const api = {
           method: 'POST',
           body: JSON.stringify({
             action: body.action,
+            ...(body.priority != null ? { priority: body.priority } : {}),
             ...(body.ids ? { ids: body.ids } : {}),
             ...(body.allMatching ? { allMatching: true } : {}),
             ...(cleanFilters && Object.keys(cleanFilters).length > 0

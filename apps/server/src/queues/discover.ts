@@ -91,7 +91,10 @@ async function runRule(ruleId: string): Promise<void> {
 
     let createdCount = 0;
     for (const info of items) {
-      const res = await ingestProduct(db, rule.workspaceId, info, 'search');
+      const res = await ingestProduct(db, rule.workspaceId, info, 'search', {
+        priority: rule.priority,
+        searchRuleId: rule.id,
+      });
       if (res.created) {
         createdCount++;
         queueEvents.emit('offer:new', {

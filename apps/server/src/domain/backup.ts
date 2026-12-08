@@ -32,6 +32,7 @@ export interface ConfigSnapshot {
       minCommission: number | null;
       sort: string | null;
       intervalMinutes: number;
+      priority?: number;
       enabled: boolean;
     }>;
     channels: Array<{
@@ -116,6 +117,7 @@ export async function exportConfigSnapshot(db: PrismaClient): Promise<ConfigSnap
         minCommission: sr.minCommission,
         sort: sr.sort,
         intervalMinutes: sr.intervalMinutes,
+        priority: sr.priority,
         enabled: sr.enabled,
       })),
       channels: ws.channels.map((ch) => ({
@@ -301,6 +303,7 @@ export async function importConfigSnapshot(
             minCommission: r.minCommission ?? null,
             sort: r.sort ?? null,
             intervalMinutes: r.intervalMinutes ?? 180,
+            priority: r.priority ?? 0,
             enabled: r.enabled ?? true,
           })),
         });
@@ -463,6 +466,7 @@ export async function restoreSnapshotIfDbEmpty(
         minPrice: rule.minPrice,
         maxPrice: rule.maxPrice,
         intervalMinutes: rule.intervalMinutes,
+        priority: rule.priority ?? 0,
         enabled: true,
       })),
     });

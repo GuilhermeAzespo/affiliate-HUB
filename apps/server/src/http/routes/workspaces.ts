@@ -80,7 +80,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
         body: z.object({
           name: z.string().min(1).max(80),
           color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
-          preset: z.enum(['blank', 'tech', 'casa']).optional(),
+          preset: z.enum(['blank', 'tech', 'casa', 'natal']).optional(),
           copyPlatformsFromWorkspaceId: z.string().min(1).optional(),
         }),
       },
@@ -124,6 +124,7 @@ export async function registerWorkspaceRoutes(app: FastifyInstance): Promise<voi
             minPrice: rule.minPrice,
             maxPrice: rule.maxPrice,
             intervalMinutes: rule.intervalMinutes,
+            priority: rule.priority ?? 0,
             enabled: true,
           })),
         });

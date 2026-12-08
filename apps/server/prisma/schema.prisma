@@ -105,12 +105,14 @@ model SearchRule {
   minCommission   Float?
   sort            String?
   intervalMinutes Int       @default(180)
+  priority        Int       @default(0)
   enabled         Boolean   @default(true)
   lastRunAt       DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  offers    Offer[]
 }
 
 model WaSession {
@@ -218,6 +220,7 @@ model Offer {
   copy             String?
   sourceId         String?
   sourceText       String?
+  searchRuleId     String?
   expiresAt        DateTime?
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
@@ -225,10 +228,12 @@ model Offer {
   workspace  Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
   source     Source?     @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  searchRule SearchRule? @relation(fields: [searchRuleId], references: [id], onDelete: SetNull)
   dispatches Dispatch[]
   shortLinks ShortLink[]
 
   @@index([workspaceId, status, dealScore])
+  @@index([workspaceId, searchRuleId])
 }
 
 model Dispatch {

@@ -1,6 +1,6 @@
-import { PLATFORM_NAMES, SINGLE_RULE_PRESETS, type Platform } from '@ahub/shared';
+import { PLATFORM_NAMES, PRIORITY_LEVELS, SINGLE_RULE_PRESETS, type Platform } from '@ahub/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Clock, Edit3, Play, Plus, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowUpCircle, Clock, Edit3, Play, Plus, ShieldAlert, Sparkles, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, type SearchRuleItem } from '../../lib/api.js';
 import { Badge } from '../ui/Badge.js';
@@ -24,6 +24,7 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [intervalMinutes, setIntervalMinutes] = useState('180');
+  const [priority, setPriority] = useState('0');
 
   const { data: rules = [], isLoading } = useQuery({
     queryKey: ['search-rules', workspaceId],
@@ -39,6 +40,7 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
     setMinPrice('');
     setMaxPrice('');
     setIntervalMinutes('180');
+    setPriority('0');
     setModalOpen(true);
   }
 
@@ -51,6 +53,7 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
     setMinPrice(rule.minPrice != null ? String(rule.minPrice) : '');
     setMaxPrice(rule.maxPrice != null ? String(rule.maxPrice) : '');
     setIntervalMinutes(String(rule.intervalMinutes));
+    setPriority(String(rule.priority ?? 0));
     setModalOpen(true);
   }
 
@@ -67,6 +70,7 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
         minPrice: minPrice.trim() ? Number(minPrice) : null,
         maxPrice: maxPrice.trim() ? Number(maxPrice) : null,
         intervalMinutes: Number(intervalMinutes) || 180,
+        priority: Math.max(0, Math.min(1000, Number(priority) || 0)),
       };
 
       if (editingRule) {
@@ -126,7 +130,7 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
   });
 
   const applyPackMutation = useMutation({
-    mutationFn: (preset: 'tech' | 'casa') => api.searchRules.applyPreset(workspaceId, preset),
+    mutationFn: (preset: 'tech' | 'casa' | 'natal') => api.searchRules.applyPreset(workspaceId, preset),
     onSuccess: (res) => {
       void queryClient.invalidateQueries({ queryKey: ['search-rules', workspaceId] });
       notify(
@@ -138,6 +142,23 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
     },
     onError: (err) =>
       notify(err instanceof ApiError ? err.message : 'Erro ao aplicar pacote', 'error'),
+  });
+
+  const prioritizeMutation = useMutation({
+    mutationFn: ({ rid, priority: nextPriority }: { rid: string; priority: number }) =>
+      api.searchRules.prioritizeOffers(workspaceId, rid, nextPriority),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ['search-rules', workspaceId] });
+      void queryClient.invalidateQueries({ queryKey: ['offers', workspaceId] });
+      notify(
+        res.updated > 0
+          ? `Prioridade definida para ${res.priority} (${res.updated} oferta(s) na fila atualizadas)!`
+          : `Prioridade da categoria definida para ${res.priority}.`,
+        'success',
+      );
+    },
+    onError: (err) =>
+      notify(err instanceof ApiError ? err.message : 'Erro ao atualizar prioridade', 'error'),
   });
 
   function handleSubmit(e: FormEvent) {
@@ -166,7 +187,16 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
         <h2 className="text-sm font-semibold text-zinc-200">
           Regras de Busca Automática ({rules.length})
         </h2>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={applyPackMutation.isPending}
+            onClick={() => applyPackMutation.mutate('natal')}
+          >
+            <Sparkles className="h-3.5 w-3.5 text-rose-400" />
+            <span>Pacote Natal (6 regras)</span>
+          </Button>
           <Button
             size="sm"
             variant="secondary"
@@ -218,6 +248,15 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
               <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
               <span>Importar Pacote Casa &amp; Decoração</span>
             </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={applyPackMutation.isPending}
+              onClick={() => applyPackMutation.mutate('natal')}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-rose-400" />
+              <span>Importar Pacote Natal &amp; Presentes</span>
+            </Button>
           </div>
         </Card>
       ) : (
@@ -238,6 +277,12 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
                       <Badge tone={rule.enabled ? 'green' : 'neutral'}>
                         {rule.enabled ? 'Ativa' : 'Pausada'}
                       </Badge>
+                      {rule.priority > 0 && (
+                        <Badge tone={rule.priority >= 100 ? 'amber' : 'violet'}>
+                          <ArrowUpCircle className="h-3 w-3" />
+                          <span>Prioridade {rule.priority}</span>
+                        </Badge>
+                      )}
                       <Badge tone="neutral">A cada {rule.intervalMinutes} min</Badge>
                       {rule.minDiscount != null && (
                         <Badge tone="amber">Desc. ≥ {rule.minDiscount}%</Badge>
@@ -274,6 +319,36 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
                     Busca geral (ofertas em alta da plataforma)
                   </div>
                 )}
+              </div>
+
+              {/* Prioridade rápida da categoria */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-3 py-2">
+                <div className="flex items-center gap-1.5 text-xs text-zinc-400">
+                  <ArrowUpCircle className="h-3.5 w-3.5 text-amber-400" />
+                  <span>Prioridade na fila:</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1">
+                  {PRIORITY_LEVELS.map((lvl) => {
+                    const active = rule.priority === lvl.value;
+                    return (
+                      <button
+                        key={lvl.value}
+                        type="button"
+                        disabled={prioritizeMutation.isPending}
+                        onClick={() =>
+                          prioritizeMutation.mutate({ rid: rule.id, priority: lvl.value })
+                        }
+                        className={`rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                          active
+                            ? 'bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40'
+                            : 'bg-zinc-900 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
+                        }`}
+                      >
+                        {lvl.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Rodapé do card */}
@@ -346,6 +421,7 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
                       setMinPrice(preset.minPrice != null ? String(preset.minPrice) : '');
                       setMaxPrice(preset.maxPrice != null ? String(preset.maxPrice) : '');
                       setIntervalMinutes(String(preset.intervalMinutes));
+                      setPriority(String(preset.priority ?? 0));
                     }}
                     className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 transition hover:border-violet-500/60 hover:bg-violet-500/10"
                   >
@@ -412,6 +488,15 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
               min={0}
               value={maxPrice}
               onChange={(e) => setMaxPrice(e.target.value)}
+            />
+            <Input
+              label="Prioridade na fila (0–1000)"
+              type="number"
+              min={0}
+              max={1000}
+              hint="Ofertas dessa categoria vão na frente no envio automático (ex: 100 = Alta)."
+              value={priority}
+              onChange={(e) => setPriority(e.target.value)}
             />
           </div>
           <div className="flex justify-end gap-2">

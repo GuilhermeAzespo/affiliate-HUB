@@ -334,7 +334,7 @@ export function WorkspacesPage() {
               Modelo inicial (regras de busca + template prontos)
             </label>
             <div className="grid gap-2">
-              {(['tech', 'casa', 'blank'] as const).map((pid) => {
+              {(['tech', 'casa', 'natal', 'blank'] as const).map((pid) => {
                 const item = WORKSPACE_PRESETS[pid];
                 const selected = preset === pid;
                 return (

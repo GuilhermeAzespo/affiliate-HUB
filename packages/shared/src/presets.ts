@@ -1,6 +1,13 @@
 import { DEFAULT_OFFER_TEMPLATE, type Platform, type WorkspaceSettings } from './schemas.js';
 
-export type WorkspacePresetId = 'blank' | 'tech' | 'casa';
+export type WorkspacePresetId = 'blank' | 'tech' | 'casa' | 'natal';
+
+export const PRIORITY_LEVELS = [
+  { value: 0, label: 'Normal (0)' },
+  { value: 50, label: 'Média (50)' },
+  { value: 100, label: 'Alta (100)' },
+  { value: 200, label: 'Urgente (200)' },
+] as const;
 
 export interface SearchRulePreset {
   name: string;
@@ -10,6 +17,7 @@ export interface SearchRulePreset {
   minPrice: number | null;
   maxPrice: number | null;
   intervalMinutes: number;
+  priority?: number;
 }
 
 export interface WorkspacePreset {
@@ -49,6 +57,19 @@ export const CASA_OFFER_TEMPLATE = `🏠 {hook}
 
 {disclosure}`;
 
+export const NATAL_OFFER_TEMPLATE = `🎄 {hook}
+
+🎁 *{titulo}*
+{ai_copy}
+{badge}
+~De {preco_original}~
+💰 *Por {preco}* {desconto}
+🎟️ Cupom: *{cupom}*
+🏪 {loja}
+👉 {link}
+
+{disclosure}`;
+
 export const SHORT_OFFER_TEMPLATE = `🔥 *{titulo}*
 💰 *Por {preco}* {desconto}
 🎟️ Cupom: *{cupom}*
@@ -72,6 +93,12 @@ export const TEMPLATE_PRESETS: Array<{
     id: 'casa',
     label: '🏠 Casa & Achadinhos',
     template: CASA_OFFER_TEMPLATE,
+    suggestedTone: 'animado',
+  },
+  {
+    id: 'natal',
+    label: '🎄 Natal & Presentes',
+    template: NATAL_OFFER_TEMPLATE,
     suggestedTone: 'animado',
   },
   {
@@ -297,6 +324,117 @@ export const WORKSPACE_PRESETS: Record<WorkspacePresetId, WorkspacePreset> = {
       },
     ],
   },
+  natal: {
+    id: 'natal',
+    label: '🎄 Natal, Decoração & Presentes',
+    description:
+      'Árvores de Natal, pisca-pisca, mesa natalina, presentes, brinquedos e eletrônicos em oferta (6 regras Shopee + KaBuM! com template natalino).',
+    defaultName: 'Natal & Presentes',
+    defaultColor: '#e11d48',
+    template: NATAL_OFFER_TEMPLATE,
+    aiTone: 'animado',
+    rules: [
+      {
+        name: 'Natal - Árvores & Enfeites',
+        platform: 'shopee',
+        keywords: [
+          'arvore de natal',
+          'kit bolas de natal',
+          'guirlanda de natal',
+          'estrela arvore natal',
+          'saia arvore natal',
+          'boneco papai noel',
+        ],
+        minDiscount: 10,
+        minPrice: 25,
+        maxPrice: null,
+        intervalMinutes: 150,
+        priority: 100,
+      },
+      {
+        name: 'Natal - Pisca-Pisca & Iluminação',
+        platform: 'shopee',
+        keywords: [
+          'pisca pisca led natal',
+          'cascata led natal',
+          'cortina led natal',
+          'mangueira led natal',
+          'projetor natalino',
+          'vela led decorativa',
+        ],
+        minDiscount: 10,
+        minPrice: 20,
+        maxPrice: null,
+        intervalMinutes: 150,
+        priority: 50,
+      },
+      {
+        name: 'Natal - Mesa Posta & Ceia',
+        platform: 'shopee',
+        keywords: [
+          'toalha mesa natal',
+          'trilho mesa natalino',
+          'jogo americano natal',
+          'capa cadeira papai noel',
+          'porta guardanapo natal',
+          'bandeja natalina',
+        ],
+        minDiscount: 10,
+        minPrice: 20,
+        maxPrice: null,
+        intervalMinutes: 180,
+      },
+      {
+        name: 'Natal - Presentes & Brinquedos',
+        platform: 'shopee',
+        keywords: [
+          'kit presente natal',
+          'boneca infantil',
+          'carrinho controle remoto',
+          'jogo de tabuleiro',
+          'lego',
+          'pelucia natal',
+        ],
+        minDiscount: 12,
+        minPrice: 35,
+        maxPrice: null,
+        intervalMinutes: 180,
+        priority: 50,
+      },
+      {
+        name: 'Natal - Presentes Tech & Gamer',
+        platform: 'kabum',
+        keywords: [
+          'headset gamer',
+          'teclado mecanico',
+          'mouse gamer',
+          'cadeira gamer',
+          'caixa de som bluetooth',
+          'echo dot',
+        ],
+        minDiscount: 10,
+        minPrice: 80,
+        maxPrice: null,
+        intervalMinutes: 180,
+      },
+      {
+        name: 'Natal - Smart TV, Áudio & Eletros',
+        platform: 'kabum',
+        keywords: [
+          'smart tv',
+          'soundbar',
+          'cafeteira',
+          'air fryer',
+          'aspirador robo',
+          'console',
+        ],
+        minDiscount: 8,
+        minPrice: 150,
+        maxPrice: null,
+        intervalMinutes: 240,
+      },
+    ],
+  },
   blank: {
     id: 'blank',
     label: '✨ Em branco (Personalizado)',
@@ -345,5 +483,21 @@ export const SINGLE_RULE_PRESETS: SingleRulePreset[] = [
   {
     label: '🪴 Enfeites & Decoração',
     ...WORKSPACE_PRESETS.casa.rules[2]!,
+  },
+  {
+    label: '🎄 Árvores & Enfeites (Shopee)',
+    ...WORKSPACE_PRESETS.natal.rules[0]!,
+  },
+  {
+    label: '✨ Pisca-Pisca & LED (Shopee)',
+    ...WORKSPACE_PRESETS.natal.rules[1]!,
+  },
+  {
+    label: '🎁 Presentes & Brinquedos (Shopee)',
+    ...WORKSPACE_PRESETS.natal.rules[3]!,
+  },
+  {
+    label: '🎮 Presentes Tech (KaBuM)',
+    ...WORKSPACE_PRESETS.natal.rules[4]!,
   },
 ];
