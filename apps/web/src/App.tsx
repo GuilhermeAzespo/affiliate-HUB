@@ -34,7 +34,7 @@ function ProtectedRoutes() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-950 text-sm text-zinc-400">
+      <div className="theme-dark flex min-h-screen items-center justify-center text-sm text-zinc-400">
         Verificando sessão...
       </div>
     );
@@ -46,7 +46,7 @@ function ProtectedRoutes() {
     }
 
     return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4">
+      <div className="flex min-h-screen items-center justify-center px-4">
         <Card className="w-full max-w-md space-y-4 p-6 text-center">
           <h2 className="text-lg font-semibold text-zinc-100">
             Servidor reiniciando ou atualizando...

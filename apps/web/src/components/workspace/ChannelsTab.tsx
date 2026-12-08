@@ -369,7 +369,7 @@ export function ChannelsTab({ workspaceId }: { workspaceId: string }) {
                         }}
                         className={`rounded-md px-2.5 py-1 text-xs font-medium ${
                           selected
-                            ? 'bg-violet-600 text-white'
+                            ? 'bg-brand-600 text-white'
                             : 'bg-zinc-800 text-zinc-400'
                         }`}
                       >
@@ -486,7 +486,7 @@ export function ChannelsTab({ workspaceId }: { workspaceId: string }) {
                     }}
                     className={`rounded-lg border px-2.5 py-1 text-xs ${
                       active
-                        ? 'border-violet-500 bg-violet-600/20 text-violet-200'
+                        ? 'border-brand-500 bg-brand-600/20 text-brand-200'
                         : 'border-zinc-800 bg-zinc-950 text-zinc-400'
                     }`}
                   >

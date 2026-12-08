@@ -296,7 +296,7 @@ export function ConverterPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <Link
                 to={`/products/${result.product.id}`}
-                className="inline-flex items-center gap-1.5 text-xs text-violet-400 hover:underline"
+                className="inline-flex items-center gap-1.5 text-xs text-brand-400 hover:underline"
               >
                 <span>Ver histórico do produto</span>
                 <ExternalLink className="h-3.5 w-3.5" />

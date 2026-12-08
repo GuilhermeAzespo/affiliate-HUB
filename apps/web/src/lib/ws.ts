@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export interface WaQrEventData {
   workspaceId: string;
@@ -11,10 +11,12 @@ export interface LiveEventListeners {
   onQr?: (data: WaQrEventData) => void;
 }
 
-export function useLiveEvents(enabled: boolean, listeners: LiveEventListeners = {}): void {
+/** Conecta no WS de eventos ao vivo. Retorna se a conexão está aberta no momento. */
+export function useLiveEvents(enabled: boolean, listeners: LiveEventListeners = {}): boolean {
   const queryClient = useQueryClient();
   const listenersRef = useRef(listeners);
   listenersRef.current = listeners;
+  const [connected, setConnected] = useState(false);
 
   useEffect(() => {
     if (!enabled) return;
@@ -32,6 +34,7 @@ export function useLiveEvents(enabled: boolean, listeners: LiveEventListeners = 
 
       socket.onopen = () => {
         attempt = 0;
+        if (!cancelled) setConnected(true);
       };
 
       socket.onmessage = (event) => {
@@ -66,6 +69,7 @@ export function useLiveEvents(enabled: boolean, listeners: LiveEventListeners = 
 
       socket.onclose = () => {
         if (cancelled) return;
+        setConnected(false);
         const delayMs = Math.min(30_000, 1000 * Math.pow(2, attempt));
         attempt += 1;
         retryTimer = window.setTimeout(connect, delayMs);
@@ -80,4 +84,6 @@ export function useLiveEvents(enabled: boolean, listeners: LiveEventListeners = 
       socket?.close();
     };
   }, [enabled, queryClient]);
+
+  return connected;
 }

@@ -36,9 +36,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={item.id}
             className={clsx(
               'flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm shadow-xl backdrop-blur',
-              item.kind === 'success' && 'border-emerald-500/30 bg-emerald-950/90 text-emerald-200',
-              item.kind === 'error' && 'border-rose-500/30 bg-rose-950/90 text-rose-200',
-              item.kind === 'info' && 'border-zinc-700 bg-zinc-900/95 text-zinc-200',
+              item.kind === 'success' && 'border-emerald-500/30 bg-emerald-950/95 text-emerald-200',
+              item.kind === 'error' && 'border-rose-500/30 bg-rose-950/95 text-rose-200',
+              item.kind === 'info' && 'border-zinc-800 bg-zinc-900/95 text-zinc-200',
             )}
           >
             {item.kind === 'success' && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />}

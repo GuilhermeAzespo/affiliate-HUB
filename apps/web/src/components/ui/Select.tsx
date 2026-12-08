@@ -149,7 +149,7 @@ export function Select<T extends string>({
     <div className={clsx('space-y-1.5', className)}>
       {label && (
         <label
-          className="block text-xs font-medium text-zinc-300"
+          className="block text-xs font-semibold text-zinc-300"
           onClick={() => triggerRef.current?.focus()}
         >
           {label}
@@ -166,8 +166,8 @@ export function Select<T extends string>({
         onClick={() => (open ? setOpen(false) : openPanel())}
         onKeyDown={onKeyDown}
         className={clsx(
-          'flex w-full items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-left text-sm text-zinc-100 transition-colors hover:border-zinc-700 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 disabled:cursor-not-allowed disabled:opacity-60',
-          open && 'border-violet-500 ring-1 ring-violet-500',
+          'flex w-full items-center justify-between gap-2 rounded-xl border border-zinc-700/80 bg-zinc-900 px-3 py-2 shadow-sm shadow-zinc-100/[0.03] text-left text-sm text-zinc-100 transition-colors hover:border-zinc-700 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:opacity-60',
+          open && 'border-brand-500 ring-4 ring-brand-500/15',
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
@@ -199,7 +199,7 @@ export function Select<T extends string>({
               width: pos.width,
               maxHeight: pos.maxHeight,
             }}
-            className="dropdown-enter z-[70] overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900 p-1 shadow-2xl shadow-black/60"
+            className="dropdown-enter z-[70] overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900 p-1 shadow-2xl shadow-zinc-100/15"
           >
             {options.length === 0 ? (
               <div className="px-2.5 py-2 text-sm text-zinc-500">Nenhuma opção</div>
@@ -221,7 +221,7 @@ export function Select<T extends string>({
                       'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-sm',
                       opt.disabled && 'cursor-not-allowed opacity-40',
                       isActive && !opt.disabled && 'bg-zinc-800 text-zinc-100',
-                      isSelected ? 'font-medium text-violet-300' : !isActive && 'text-zinc-300',
+                      isSelected ? 'font-medium text-brand-300' : !isActive && 'text-zinc-300',
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-2">
@@ -235,7 +235,7 @@ export function Select<T extends string>({
                         )}
                       </span>
                     </span>
-                    {isSelected && <Check className="h-4 w-4 shrink-0 text-violet-400" />}
+                    {isSelected && <Check className="h-4 w-4 shrink-0 text-brand-400" />}
                   </div>
                 );
               })

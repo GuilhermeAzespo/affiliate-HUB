@@ -116,7 +116,7 @@ export function WatchlistTab({ workspaceId }: { workspaceId: string }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <Link
                       to={`/products/${item.product.id}`}
-                      className="line-clamp-1 font-semibold text-zinc-100 hover:text-violet-300"
+                      className="line-clamp-1 font-semibold text-zinc-100 hover:text-brand-300"
                     >
                       {item.product.title}
                     </Link>

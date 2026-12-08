@@ -10,11 +10,12 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses: Record<Variant, string> = {
-  primary: 'bg-violet-600 hover:bg-violet-500 text-white border-transparent shadow-sm',
-  secondary: 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border-zinc-700',
-  danger: 'bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border-rose-500/30',
-  success: 'bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border-emerald-500/30',
-  ghost: 'bg-transparent hover:bg-zinc-800/80 text-zinc-300 border-transparent',
+  primary:
+    'bg-gradient-to-br from-brand-600 to-brand-700 hover:from-brand-700 hover:to-brand-800 text-white border-transparent shadow-sm shadow-brand-700/25',
+  secondary: 'bg-zinc-900 hover:bg-zinc-950 text-zinc-200 border-zinc-700 shadow-sm',
+  danger: 'bg-rose-500/10 hover:bg-rose-500/15 text-rose-300 border-rose-500/25',
+  success: 'bg-emerald-500/10 hover:bg-emerald-500/15 text-emerald-300 border-emerald-500/25',
+  ghost: 'bg-transparent hover:bg-zinc-800/70 text-zinc-300 border-transparent',
 };
 
 const sizeClasses: Record<Size, string> = {
@@ -35,7 +36,7 @@ export function Button({
     <button
       disabled={disabled}
       className={clsx(
-        'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-violet-500/50 disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:shrink-0',
+        'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-brand-500/50 disabled:cursor-not-allowed disabled:opacity-50 [&>svg]:shrink-0',
         variantClasses[variant],
         sizeClasses[size],
         className,

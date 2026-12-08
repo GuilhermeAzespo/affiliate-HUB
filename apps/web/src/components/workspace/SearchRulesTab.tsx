@@ -203,7 +203,7 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
             disabled={applyPackMutation.isPending}
             onClick={() => applyPackMutation.mutate('tech')}
           >
-            <Sparkles className="h-3.5 w-3.5 text-violet-400" />
+            <Sparkles className="h-3.5 w-3.5 text-brand-400" />
             <span>Pacote TI &amp; Hardware (7 regras)</span>
           </Button>
           {activeCount > 0 && (
@@ -236,7 +236,7 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
               disabled={applyPackMutation.isPending}
               onClick={() => applyPackMutation.mutate('tech')}
             >
-              <Sparkles className="h-3.5 w-3.5 text-violet-400" />
+              <Sparkles className="h-3.5 w-3.5 text-brand-400" />
               <span>Importar Pacote TI &amp; Hardware</span>
             </Button>
             <Button
@@ -423,7 +423,7 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
                       setIntervalMinutes(String(preset.intervalMinutes));
                       setPriority(String(preset.priority ?? 0));
                     }}
-                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 transition hover:border-violet-500/60 hover:bg-violet-500/10"
+                    className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 transition hover:border-brand-500/60 hover:bg-brand-500/10"
                   >
                     {preset.label}
                   </button>

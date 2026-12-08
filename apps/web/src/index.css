@@ -2,13 +2,150 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Paletas em variáveis (RGB sem vírgula, para suportar /<alpha>).
+ * :root        → tema claro do conteúdo (cards brancos, texto slate escuro).
+ * .theme-dark  → moldura navy (sidebar, topbar, hero).
+ *
+ * `brand` segue a logo: verde vivo #16C25C → verde-azulado #1E7D79, sobre navy #111C38.
+ * No tema claro os tons 200–400 das cores de destaque são escurecidos, porque no
+ * código eles são usados como cor de TEXTO sobre fundo branco.
+ */
 @layer base {
   :root {
+    color-scheme: light;
+
+    --c-zinc-50: 2 6 23;
+    --c-zinc-100: 17 28 56;
+    --c-zinc-200: 30 41 59;
+    --c-zinc-300: 51 65 85;
+    --c-zinc-400: 82 96 119;
+    --c-zinc-500: 100 116 139;
+    --c-zinc-600: 148 163 184;
+    --c-zinc-700: 203 213 225;
+    --c-zinc-800: 226 232 240;
+    --c-zinc-900: 255 255 255;
+    --c-zinc-950: 245 248 247;
+
+    --c-brand-50: 236 253 243;
+    --c-brand-100: 209 250 223;
+    --c-brand-200: 8 89 70;
+    --c-brand-300: 10 115 82;
+    --c-brand-400: 12 145 92;
+    --c-brand-500: 22 194 92;
+    --c-brand-600: 20 160 100;
+    --c-brand-700: 30 125 121;
+    --c-brand-800: 24 100 98;
+    --c-brand-900: 20 78 80;
+    --c-brand-950: 236 253 243;
+
+    --c-emerald-50: 236 253 245;
+    --c-emerald-100: 209 250 229;
+    --c-emerald-200: 6 95 70;
+    --c-emerald-300: 4 120 87;
+    --c-emerald-400: 5 150 105;
+    --c-emerald-500: 16 185 129;
+    --c-emerald-600: 5 150 105;
+    --c-emerald-700: 4 120 87;
+    --c-emerald-800: 6 95 70;
+    --c-emerald-900: 6 78 59;
+    --c-emerald-950: 236 253 245;
+
+    --c-rose-50: 255 241 242;
+    --c-rose-100: 255 228 230;
+    --c-rose-200: 159 18 57;
+    --c-rose-300: 190 18 60;
+    --c-rose-400: 225 29 72;
+    --c-rose-500: 244 63 94;
+    --c-rose-600: 225 29 72;
+    --c-rose-700: 190 18 60;
+    --c-rose-800: 159 18 57;
+    --c-rose-900: 136 19 55;
+    --c-rose-950: 255 241 242;
+
+    --c-amber-50: 255 251 235;
+    --c-amber-100: 254 243 199;
+    --c-amber-200: 146 64 14;
+    --c-amber-300: 180 83 9;
+    --c-amber-400: 217 119 6;
+    --c-amber-500: 245 158 11;
+    --c-amber-600: 217 119 6;
+    --c-amber-700: 180 83 9;
+    --c-amber-800: 146 64 14;
+    --c-amber-900: 120 53 15;
+    --c-amber-950: 255 251 235;
+
+    --c-sky-50: 240 249 255;
+    --c-sky-100: 224 242 254;
+    --c-sky-200: 7 89 133;
+    --c-sky-300: 3 105 161;
+    --c-sky-400: 2 132 199;
+    --c-sky-500: 14 165 233;
+    --c-sky-600: 2 132 199;
+    --c-sky-700: 3 105 161;
+    --c-sky-800: 7 89 133;
+    --c-sky-900: 12 74 110;
+    --c-sky-950: 240 249 255;
+  }
+
+  .theme-dark {
     color-scheme: dark;
+
+    --c-zinc-50: 250 250 250;
+    --c-zinc-100: 241 245 249;
+    --c-zinc-200: 226 232 240;
+    --c-zinc-300: 203 213 225;
+    --c-zinc-400: 160 176 206;
+    --c-zinc-500: 114 132 172;
+    --c-zinc-600: 78 96 138;
+    --c-zinc-700: 52 70 112;
+    --c-zinc-800: 34 50 90;
+    --c-zinc-900: 17 28 56;
+    --c-zinc-950: 9 16 34;
+
+    --c-brand-50: 236 253 243;
+    --c-brand-100: 209 250 223;
+    --c-brand-200: 187 247 208;
+    --c-brand-300: 134 239 172;
+    --c-brand-400: 52 214 120;
+    --c-brand-500: 22 194 92;
+    --c-brand-600: 20 160 100;
+    --c-brand-700: 30 125 121;
+    --c-brand-800: 24 100 98;
+    --c-brand-900: 20 78 80;
+    --c-brand-950: 6 46 40;
+
+    --c-emerald-200: 167 243 208;
+    --c-emerald-300: 110 231 183;
+    --c-emerald-400: 52 211 153;
+    --c-emerald-950: 2 44 34;
+
+    --c-rose-200: 254 205 211;
+    --c-rose-300: 253 164 175;
+    --c-rose-400: 251 113 133;
+    --c-rose-950: 76 5 25;
+
+    --c-amber-200: 253 230 138;
+    --c-amber-300: 252 211 77;
+    --c-amber-400: 251 191 36;
+    --c-amber-950: 69 26 3;
+
+    --c-sky-200: 186 230 253;
+    --c-sky-300: 125 211 252;
+    --c-sky-400: 56 189 248;
+    --c-sky-950: 8 47 73;
+  }
+
+  html,
+  body {
+    @apply bg-navy-950 text-zinc-100;
   }
 
   body {
-    @apply bg-zinc-950 text-zinc-100;
+    background-image:
+      radial-gradient(1200px 600px at 0% 0%, rgb(22 194 92 / 0.12), transparent 60%),
+      radial-gradient(900px 500px at 100% 100%, rgb(30 125 121 / 0.16), transparent 60%);
+    background-attachment: fixed;
   }
 
   ::-webkit-scrollbar {
@@ -16,10 +153,35 @@
     height: 8px;
   }
   ::-webkit-scrollbar-track {
-    @apply bg-zinc-950;
+    background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    @apply rounded-full bg-zinc-800 hover:bg-zinc-700;
+    @apply rounded-full bg-zinc-700 hover:bg-zinc-600;
+  }
+  .theme-dark ::-webkit-scrollbar-thumb {
+    @apply bg-white/10 hover:bg-white/20;
+  }
+}
+
+@layer components {
+  /* Painel navy translúcido usado na sidebar e na topbar. */
+  .glass-navy {
+    @apply border border-white/[0.07] bg-gradient-to-b from-navy-800/90 to-navy-900/90 shadow-[0_10px_40px_-12px_rgb(0_0_0/0.6)] backdrop-blur-xl;
+  }
+
+  /* Fundo pontilhado sutil do hero. */
+  .bg-dots {
+    background-image: radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1px);
+    background-size: 18px 18px;
+  }
+
+  /* Gradiente da marca (verde → verde-azulado), igual ao símbolo da logo. */
+  .bg-brand-gradient {
+    background-image: linear-gradient(135deg, #16c25c 0%, #14a06a 55%, #1e7d79 100%);
+  }
+  .text-brand-gradient {
+    @apply bg-clip-text text-transparent;
+    background-image: linear-gradient(90deg, #34d678 0%, #2bb5a0 100%);
   }
 }
 

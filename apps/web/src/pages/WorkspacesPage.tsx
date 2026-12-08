@@ -279,7 +279,7 @@ export function WorkspacesPage() {
                     <div className="text-[11px] text-zinc-500">Pendentes</div>
                   </div>
                   <div>
-                    <div className="text-lg font-bold text-violet-300">{ws.approvedCount}</div>
+                    <div className="text-lg font-bold text-brand-300">{ws.approvedCount}</div>
                     <div className="text-[11px] text-zinc-500">Na Fila</div>
                   </div>
                   <div>
@@ -344,7 +344,7 @@ export function WorkspacesPage() {
                     onClick={() => handleSelectPreset(pid)}
                     className={`rounded-xl border p-3 text-left transition ${
                       selected
-                        ? 'border-violet-500 bg-violet-600/15 ring-1 ring-violet-500/40'
+                        ? 'border-brand-500 bg-brand-600/15 ring-1 ring-brand-500/40'
                         : 'border-zinc-800 bg-zinc-950 hover:border-zinc-700'
                     }`}
                   >

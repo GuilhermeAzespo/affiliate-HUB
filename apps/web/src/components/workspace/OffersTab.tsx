@@ -230,7 +230,7 @@ export function OffersTab({
   return (
     <div className="space-y-4">
       {/* Piloto Automático */}
-      <Card className="border-violet-500/30 bg-violet-500/5">
+      <Card className="border-brand-500/30 bg-brand-500/5">
         <Toggle
           label="Aprovar todas automaticamente (Piloto Automático)"
           description="Quando ativado, todas as ofertas novas (e as pendentes atuais com preço válido) já entram como Aprovadas automaticamente."
@@ -325,7 +325,7 @@ export function OffersTab({
                 checked={allPageSelected}
                 disabled={offers.length === 0}
                 onChange={toggleSelectPage}
-                className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-violet-600"
+                className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-brand-600"
               />
               <span>Selecionar página ({offers.length})</span>
             </label>
@@ -348,7 +348,7 @@ export function OffersTab({
                 title="Visualização em grade"
                 className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
                   viewMode === 'grid'
-                    ? 'bg-violet-600/20 text-violet-300'
+                    ? 'bg-brand-600/20 text-brand-300'
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
@@ -361,7 +361,7 @@ export function OffersTab({
                 title="Visualização em lista"
                 className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition ${
                   viewMode === 'list'
-                    ? 'bg-violet-600/20 text-violet-300'
+                    ? 'bg-brand-600/20 text-brand-300'
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
@@ -391,8 +391,8 @@ export function OffersTab({
         </div>
 
         {selectedIds.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-2.5">
-            <span className="text-xs font-medium text-violet-200">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-500/30 bg-brand-500/10 px-4 py-2.5">
+            <span className="text-xs font-medium text-brand-200">
               {selectedIds.length} oferta(s) selecionada(s)
             </span>
             <div className="flex flex-wrap gap-2">
@@ -454,7 +454,7 @@ export function OffersTab({
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleSelect(offer.id)}
-                        className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-violet-600"
+                        className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-brand-600"
                       />
                       <Badge tone="violet">
                         {PLATFORM_NAMES[offer.product.platform] ?? offer.product.platform}
@@ -526,7 +526,7 @@ export function OffersTab({
                   <Link
                     to={`/products/${offer.product.id}`}
                     title={offer.product.title}
-                    className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold text-zinc-100 hover:text-violet-300"
+                    className="line-clamp-2 min-h-[2.5rem] text-sm font-semibold text-zinc-100 hover:text-brand-300"
                   >
                     {offer.product.title}
                   </Link>
@@ -614,7 +614,7 @@ export function OffersTab({
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleSelect(offer.id)}
-                      className="mt-1 h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-violet-600"
+                      className="mt-1 h-4 w-4 rounded border-zinc-700 bg-zinc-900 text-brand-600"
                     />
                     {offer.product.imageUrl ? (
                       <img
@@ -656,7 +656,7 @@ export function OffersTab({
                     <div className="flex items-start justify-between gap-3">
                       <Link
                         to={`/products/${offer.product.id}`}
-                        className="line-clamp-2 font-semibold text-zinc-100 hover:text-violet-300"
+                        className="line-clamp-2 font-semibold text-zinc-100 hover:text-brand-300"
                       >
                         {offer.product.title}
                       </Link>
@@ -839,7 +839,7 @@ export function OffersTab({
                 disabled={generateCopyMutation.isPending || !editingOffer}
                 onClick={() => editingOffer && generateCopyMutation.mutate(editingOffer.id)}
               >
-                <Sparkles className="h-3.5 w-3.5 text-violet-400" />
+                <Sparkles className="h-3.5 w-3.5 text-brand-400" />
                 <span>
                   {generateCopyMutation.isPending ? 'Gerando...' : 'Gerar copy com IA'}
                 </span>

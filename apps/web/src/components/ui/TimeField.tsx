@@ -1,4 +1,4 @@
-import clsx from 'clsx';
+﻿import clsx from 'clsx';
 import { ChevronDown, Clock } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -87,7 +87,7 @@ export function TimeField({
     <div className={clsx('space-y-1.5', className)}>
       {label && (
         <label
-          className="block text-xs font-medium text-zinc-300"
+          className="block text-xs font-semibold text-zinc-300"
           onClick={() => triggerRef.current?.focus()}
         >
           {label}
@@ -103,8 +103,8 @@ export function TimeField({
         onClick={() => setOpen((o) => !o)}
         onKeyDown={onKeyDown}
         className={clsx(
-          'flex w-full items-center justify-between gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-left text-sm text-zinc-100 transition-colors hover:border-zinc-700 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 disabled:cursor-not-allowed disabled:opacity-60',
-          open && 'border-violet-500 ring-1 ring-violet-500',
+          'flex w-full items-center justify-between gap-2 rounded-xl border border-zinc-700/80 bg-zinc-900 px-3 py-2 shadow-sm shadow-zinc-100/[0.03] text-left text-sm text-zinc-100 transition-colors hover:border-zinc-700 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15 disabled:cursor-not-allowed disabled:opacity-60',
+          open && 'border-brand-500 ring-4 ring-brand-500/15',
         )}
       >
         <span className="flex items-center gap-2">
@@ -133,7 +133,7 @@ export function TimeField({
               width: pos.width,
               maxHeight: pos.maxHeight,
             }}
-            className="dropdown-enter z-[70] overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900 p-2 shadow-2xl shadow-black/60"
+            className="dropdown-enter z-[70] overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900 p-2 shadow-2xl shadow-zinc-100/15"
           >
             {presets.length > 0 && (
               <div className="flex flex-wrap gap-1 border-b border-zinc-800 pb-2">
@@ -149,7 +149,7 @@ export function TimeField({
                     className={clsx(
                       'rounded-md border px-2 py-1 text-xs tabular-nums',
                       p === `${pad(h)}:${pad(m)}`
-                        ? 'border-violet-500 bg-violet-600/20 text-violet-200'
+                        ? 'border-brand-500 bg-brand-600/20 text-brand-200'
                         : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200',
                     )}
                   >
@@ -175,7 +175,7 @@ export function TimeField({
                       className={clsx(
                         'w-full rounded-lg py-1.5 text-center text-sm tabular-nums',
                         hv === h
-                          ? 'bg-violet-600 font-semibold text-white'
+                          ? 'bg-brand-600 font-semibold text-white'
                           : 'text-zinc-300 hover:bg-zinc-800',
                       )}
                     >
@@ -205,7 +205,7 @@ export function TimeField({
                       className={clsx(
                         'w-full rounded-lg py-1.5 text-center text-sm tabular-nums',
                         mv === m
-                          ? 'bg-violet-600 font-semibold text-white'
+                          ? 'bg-brand-600 font-semibold text-white'
                           : 'text-zinc-300 hover:bg-zinc-800',
                       )}
                     >
@@ -217,7 +217,7 @@ export function TimeField({
             </div>
 
             <div className="mt-2 flex items-center justify-between border-t border-zinc-800 pt-2">
-              <span className="text-sm font-semibold tabular-nums text-violet-300">
+              <span className="text-sm font-semibold tabular-nums text-brand-300">
                 {`${pad(h)}:${pad(m)}`}
               </span>
               <Button size="sm" type="button" onClick={close}>

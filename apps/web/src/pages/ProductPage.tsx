@@ -15,6 +15,7 @@ import { Badge } from '../components/ui/Badge.js';
 import { Button } from '../components/ui/Button.js';
 import { Card } from '../components/ui/Card.js';
 import { api } from '../lib/api.js';
+import { CHART } from '../lib/chartTheme.js';
 
 export function ProductPage() {
   const { id = '' } = useParams();
@@ -85,7 +86,7 @@ export function ProductPage() {
                 href={product.canonicalUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-violet-400 hover:underline"
+                className="inline-flex items-center gap-1 text-brand-400 hover:underline"
               >
                 <span>Abrir na loja</span>
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -122,7 +123,7 @@ export function ProductPage() {
 
       <Card>
         <div className="mb-4 flex items-center gap-2">
-          <TrendingDown className="h-4 w-4 text-violet-400" />
+          <TrendingDown className="h-4 w-4 text-brand-400" />
           <h2 className="text-sm font-semibold">Histórico de Preço (últimos 90 dias)</h2>
         </div>
         {chartData.length === 0 ? (
@@ -133,26 +134,24 @@ export function ProductPage() {
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
-                <XAxis dataKey="date" stroke="#a1a1aa" fontSize={12} />
+                <CartesianGrid strokeDasharray="3 3" stroke={CHART.grid} vertical={false} />
+                <XAxis dataKey="date" stroke={CHART.axis} fontSize={12} tickLine={false} axisLine={false} />
                 <YAxis
-                  stroke="#a1a1aa"
+                  stroke={CHART.axis}
                   fontSize={12}
+                  tickLine={false}
+                  axisLine={false}
                   tickFormatter={(v) => `R$${v}`}
                   domain={['auto', 'auto']}
                 />
                 <Tooltip
                   formatter={(v: number) => [formatBrl(v), 'Preço']}
-                  contentStyle={{
-                    backgroundColor: '#18181b',
-                    borderColor: '#3f3f46',
-                    borderRadius: '0.5rem',
-                  }}
+                  contentStyle={CHART.tooltip}
                 />
                 <Line
                   type="monotone"
                   dataKey="preco"
-                  stroke="#8b5cf6"
+                  stroke={CHART.primary}
                   strokeWidth={2.5}
                   dot={{ r: 3 }}
                 />

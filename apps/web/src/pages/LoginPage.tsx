@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Bot, Lock } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/Button.js';
@@ -31,19 +31,22 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4">
-      <div className="w-full max-w-md space-y-6">
-        <div className="text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-600/20 text-violet-400 ring-1 ring-violet-500/30">
-            <Bot className="h-7 w-7" />
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4">
+      <div className="bg-dots pointer-events-none absolute inset-0" />
+      <div className="pointer-events-none absolute -left-40 top-1/4 h-96 w-96 rounded-full bg-brand-600/25 blur-3xl" />
+      <div className="pointer-events-none absolute -right-40 bottom-1/4 h-96 w-96 rounded-full bg-brand-700/25 blur-3xl" />
+      <div className="relative w-full max-w-md">
+        <Card accent="violet" className="p-8 shadow-2xl">
+          <div className="mb-6 text-center">
+            <img
+              src="/logo-full.png"
+              alt="Afiliado HUB"
+              className="mx-auto h-36 w-auto object-contain"
+            />
+            <p className="mt-3 text-sm text-zinc-500">
+              Entre para gerenciar workspaces, ofertas e disparos no WhatsApp.
+            </p>
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">Afiliado HUB v2</h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Entre para gerenciar workspaces, ofertas e disparos no WhatsApp.
-          </p>
-        </div>
-
-        <Card>
           <form onSubmit={handleSubmit} className="space-y-4">
             <Input
               label="E-mail"

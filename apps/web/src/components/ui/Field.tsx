@@ -1,4 +1,4 @@
-import clsx from 'clsx';
+﻿import clsx from 'clsx';
 import type { InputHTMLAttributes, TextareaHTMLAttributes } from 'react';
 
 interface FieldBaseProps {
@@ -16,10 +16,10 @@ export function Input({
 }: FieldBaseProps & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <div className="space-y-1.5">
-      {label && <label className="block text-xs font-medium text-zinc-300">{label}</label>}
+      {label && <label className="block text-xs font-semibold text-zinc-300">{label}</label>}
       <input
         className={clsx(
-          'w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 disabled:opacity-60',
+          'w-full rounded-xl border border-zinc-700/80 bg-zinc-900 px-3 py-2 shadow-sm shadow-zinc-100/[0.03] text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15 disabled:opacity-60',
           className,
         )}
         {...props}
@@ -39,10 +39,10 @@ export function Textarea({
 }: FieldBaseProps & TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <div className="space-y-1.5">
-      {label && <label className="block text-xs font-medium text-zinc-300">{label}</label>}
+      {label && <label className="block text-xs font-semibold text-zinc-300">{label}</label>}
       <textarea
         className={clsx(
-          'w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-violet-500 focus:outline-none focus:ring-1 focus:ring-violet-500 disabled:opacity-60',
+          'w-full rounded-xl border border-zinc-700/80 bg-zinc-900 px-3 py-2 shadow-sm shadow-zinc-100/[0.03] text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/15 disabled:opacity-60',
           className,
         )}
         {...props}

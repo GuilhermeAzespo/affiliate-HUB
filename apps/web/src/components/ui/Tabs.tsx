@@ -16,7 +16,7 @@ interface TabsProps<T extends string> {
 
 export function Tabs<T extends string>({ tabs, active, onChange }: TabsProps<T>) {
   return (
-    <div className="flex flex-wrap gap-1.5 border-b border-zinc-800 pb-3">
+    <div className="flex flex-wrap gap-1 rounded-2xl border border-zinc-800 bg-zinc-900 p-1.5 shadow-card">
       {tabs.map((tab) => {
         const isActive = tab.id === active;
         return (
@@ -25,16 +25,21 @@ export function Tabs<T extends string>({ tabs, active, onChange }: TabsProps<T>)
             type="button"
             onClick={() => onChange(tab.id)}
             className={clsx(
-              'inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+              'inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition-all',
               isActive
-                ? 'bg-violet-600/20 text-violet-300 ring-1 ring-inset ring-violet-500/40'
-                : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200',
+                ? 'bg-gradient-to-br from-brand-600 to-brand-700 text-white shadow-sm shadow-brand-700/25'
+                : 'text-zinc-400 hover:bg-zinc-950 hover:text-zinc-200',
             )}
           >
             {tab.icon}
             <span>{tab.label}</span>
             {tab.badge !== undefined && tab.badge !== 0 && (
-              <span className="rounded-full bg-zinc-800 px-1.5 py-0.5 text-[11px] text-zinc-300">
+              <span
+                className={clsx(
+                  'rounded-full px-1.5 py-0.5 text-[11px] font-bold',
+                  isActive ? 'bg-white/20 text-white' : 'bg-zinc-800 text-zinc-300',
+                )}
+              >
                 {tab.badge}
               </span>
             )}

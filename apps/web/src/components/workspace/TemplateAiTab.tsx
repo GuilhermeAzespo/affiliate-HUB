@@ -116,7 +116,7 @@ export function TemplateAiTab({ workspace }: { workspace: WorkspaceItem }) {
                   setTemplate(tp.template);
                   setAiTone(tp.suggestedTone);
                 }}
-                className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 transition hover:border-violet-500/60 hover:bg-violet-500/10"
+                className="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200 transition hover:border-brand-500/60 hover:bg-brand-500/10"
               >
                 {tp.label}
               </button>
@@ -130,7 +130,7 @@ export function TemplateAiTab({ workspace }: { workspace: WorkspaceItem }) {
               key={ph}
               type="button"
               onClick={() => setTemplate((prev) => `${prev}${prev.endsWith('\n') ? '' : ' '}${ph}`)}
-              className="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-violet-300 hover:border-violet-500/50"
+              className="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-brand-300 hover:border-brand-500/50"
             >
               {ph}
             </button>
@@ -161,7 +161,7 @@ export function TemplateAiTab({ workspace }: { workspace: WorkspaceItem }) {
         <div className="space-y-3 border-t border-zinc-800 pt-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-violet-400" />
+              <Sparkles className="h-4 w-4 text-brand-400" />
               <span className="text-sm font-medium">Copy com IA (Gemini)</span>
             </div>
             <Badge tone="violet">Gemini IA</Badge>

@@ -98,7 +98,7 @@ export function WorkspaceDetailPage() {
     return (
       <div className="space-y-3">
         <p className="text-sm text-rose-400">Workspace não encontrado.</p>
-        <Link to="/workspaces" className="text-sm text-violet-400 hover:underline">
+        <Link to="/workspaces" className="text-sm text-brand-400 hover:underline">
           Voltar para Workspaces
         </Link>
       </div>

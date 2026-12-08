@@ -157,7 +157,7 @@ export function PlatformsTab({ workspaceId }: { workspaceId: string }) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       {otherWorkspaces.length > 0 && (
-        <Card className="flex flex-col gap-3 border-violet-500/25 bg-violet-500/5 sm:flex-row sm:items-end sm:justify-between lg:col-span-2">
+        <Card className="flex flex-col gap-3 border-brand-500/25 bg-brand-500/5 sm:flex-row sm:items-end sm:justify-between lg:col-span-2">
           <div className="min-w-0 flex-1 space-y-1">
             <h3 className="text-sm font-semibold text-zinc-100">
               Copiar credenciais de outro workspace

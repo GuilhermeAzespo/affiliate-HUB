@@ -447,7 +447,7 @@ export function SourcesTab({ workspaceId }: { workspaceId: string }) {
                     }}
                     className={`rounded-lg border px-2.5 py-1 text-xs ${
                       active
-                        ? 'border-violet-500 bg-violet-600/20 text-violet-200'
+                        ? 'border-brand-500 bg-brand-600/20 text-brand-200'
                         : 'border-zinc-800 bg-zinc-950 text-zinc-400'
                     }`}
                   >
