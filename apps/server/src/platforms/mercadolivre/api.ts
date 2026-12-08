@@ -99,7 +99,7 @@ async function postToken(
   if (!json.refresh_token) {
     throw new MlApiError(
       res.status,
-      'O Mercado Livre não devolveu refresh_token. Ative o escopo "offline_access" no seu app em developers.mercadolivre.com.br e conecte de novo.',
+      'O Mercado Livre não devolveu refresh_token. No seu app em developers.mercadolivre.com.br, marque "Refresh Token" em Fluxos OAuth (antigo escopo offline_access) e conecte de novo.',
     );
   }
 
@@ -291,8 +291,80 @@ export function getCatalogProduct(
 }
 
 // ---------------------------------------------------------------------------
+// Busca
+// ---------------------------------------------------------------------------
+
+export interface MlSiteSearchResult {
+  id: string;
+  title?: string;
+  price?: number | null;
+  original_price?: number | null;
+  permalink?: string;
+  thumbnail?: string;
+  sold_quantity?: number;
+  category_id?: string;
+  catalog_product_id?: string | null;
+}
+
+/** Busca de anúncios no site MLB. O ML pode recusar (403) para alguns apps. */
+export async function searchSiteItems(
+  query: string,
+  opts: MlApiClientOptions,
+  limit = 50,
+): Promise<MlSiteSearchResult[]> {
+  const res = await apiGet<{ results?: MlSiteSearchResult[] }>(
+    `/sites/MLB/search?q=${encodeURIComponent(query)}&limit=${Math.min(limit, 50)}`,
+    opts,
+  );
+  return res.results ?? [];
+}
+
+export interface MlCatalogSearchResult {
+  id: string;
+  name?: string;
+  status?: string;
+}
+
+/** Busca no catálogo de produtos (sem preço — o preço vem depois por /products/{id}). */
+export async function searchCatalogProducts(
+  query: string,
+  opts: MlApiClientOptions,
+  limit = 20,
+): Promise<MlCatalogSearchResult[]> {
+  const res = await apiGet<{ results?: MlCatalogSearchResult[] }>(
+    `/products/search?status=active&site_id=MLB&q=${encodeURIComponent(query)}&limit=${Math.min(limit, 50)}`,
+    opts,
+  );
+  return res.results ?? [];
+}
+
+// ---------------------------------------------------------------------------
 // Mapeamento → ProductInfo
 // ---------------------------------------------------------------------------
+
+export function mapMlSearchResultToProduct(
+  r: MlSiteSearchResult,
+  canonicalUrl: string,
+  externalId: string,
+): ProductInfo {
+  const price = Number(r.price ?? 0) || 0;
+  const originalPrice =
+    r.original_price != null && Number(r.original_price) > price ? Number(r.original_price) : null;
+  return {
+    platform: 'mercadolivre',
+    externalId,
+    title: r.title?.trim() || 'Produto Mercado Livre',
+    imageUrl: toHttps(r.thumbnail)?.replace(/-I\.(jpg|webp)$/i, '-O.$1') ?? null,
+    canonicalUrl,
+    price,
+    originalPrice,
+    platformDiscount: discountOf(price, originalPrice),
+    sales: typeof r.sold_quantity === 'number' ? r.sold_quantity : null,
+    category: r.category_id ?? null,
+    shopName: 'Mercado Livre',
+    extra: { source: 'ml_api_search' },
+  };
+}
 
 function toHttps(url: string | undefined | null): string | null {
   if (!url) return null;

@@ -447,8 +447,13 @@ export const WORKSPACE_PRESETS: Record<WorkspacePresetId, WorkspacePreset> = {
   },
 };
 
-export interface SingleRulePreset extends SearchRulePreset {
+/**
+ * Atalhos de regra única no formulário. Diferente dos presets de workspace, aqui
+ * entram regras de Mercado Livre (exigem a API oficial conectada no workspace).
+ */
+export interface SingleRulePreset extends Omit<SearchRulePreset, 'platform'> {
   label: string;
+  platform: Platform;
 }
 
 export const SINGLE_RULE_PRESETS: SingleRulePreset[] = [
@@ -499,5 +504,50 @@ export const SINGLE_RULE_PRESETS: SingleRulePreset[] = [
   {
     label: '🎮 Presentes Tech (KaBuM)',
     ...WORKSPACE_PRESETS.natal.rules[4]!,
+  },
+  // Mercado Livre — busca somente pela API oficial. Intervalos maiores por cautela.
+  {
+    label: '🧪 Teste rápido (ML)',
+    name: 'ML - Teste Air Fryer',
+    platform: 'mercadolivre',
+    keywords: ['air fryer'],
+    minDiscount: 10,
+    minPrice: 150,
+    maxPrice: 1200,
+    intervalMinutes: 360,
+    priority: 0,
+  },
+  {
+    label: '🍳 Eletroportáteis (ML)',
+    name: 'ML - Eletroportáteis',
+    platform: 'mercadolivre',
+    keywords: ['air fryer', 'cafeteira expresso', 'liquidificador', 'aspirador robo'],
+    minDiscount: 15,
+    minPrice: 120,
+    maxPrice: 2500,
+    intervalMinutes: 240,
+    priority: 50,
+  },
+  {
+    label: '🎧 Fones & Smartwatch (ML)',
+    name: 'ML - Fones & Smartwatch',
+    platform: 'mercadolivre',
+    keywords: ['fone bluetooth', 'smartwatch', 'caixa de som bluetooth', 'power bank'],
+    minDiscount: 20,
+    minPrice: 50,
+    maxPrice: 1500,
+    intervalMinutes: 240,
+    priority: 0,
+  },
+  {
+    label: '🎄 Presentes de Natal (ML)',
+    name: 'ML - Presentes de Natal',
+    platform: 'mercadolivre',
+    keywords: ['lego', 'boneca', 'carrinho controle remoto', 'jogo de tabuleiro'],
+    minDiscount: 15,
+    minPrice: 40,
+    maxPrice: 800,
+    intervalMinutes: 240,
+    priority: 50,
   },
 ];

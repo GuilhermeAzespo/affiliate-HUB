@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto';
 import * as cheerio from 'cheerio';
 import { getDefaultCache, type CacheStore } from '../../lib/cache.js';
-import { expandUrl, fetchWithTimeout, isInterstitialRedirectUrl, type FetchLike } from '../../lib/http.js';
+import {
+  expandUrl,
+  fetchWithTimeout,
+  isInterstitialRedirectUrl,
+  type FetchLike,
+} from '../../lib/http.js';
 import { getLimiter } from '../../lib/limiters.js';
 import { logger } from '../../lib/logger.js';
 import type {
@@ -9,6 +14,7 @@ import type {
   PlatformAccountContext,
   PlatformAdapter,
   ProductInfo,
+  SearchRuleInput,
 } from '../types.js';
 import {
   getCatalogProduct,
@@ -17,6 +23,10 @@ import {
   getMe,
   mapMlCatalogToProduct,
   mapMlItemToProduct,
+  mapMlSearchResultToProduct,
+  MlApiError,
+  searchCatalogProducts,
+  searchSiteItems,
 } from './api.js';
 
 const ML_CACHE_TTL_SECONDS = 6 * 60 * 60;
@@ -442,6 +452,86 @@ async function resolveViaOfficialApi(
   }
 }
 
+// ---------------------------------------------------------------------------
+// Busca (somente API oficial)
+// ---------------------------------------------------------------------------
+
+/** Teto de produtos por execução de regra, para não inundar a fila de ofertas. */
+const ML_SEARCH_MAX_RESULTS = 40;
+/** Quantos produtos de catálogo detalhar por palavra-chave no modo alternativo. */
+const ML_CATALOG_DETAIL_LIMIT = 15;
+const ML_SITE_SEARCH_BLOCKED_KEY = 'ahub:ml:api:site-search-blocked';
+const ML_SITE_SEARCH_BLOCKED_TTL = 6 * 60 * 60;
+
+type MlApiOpts = { accessToken: string; fetchImpl?: FetchLike; skipRateLimit?: boolean };
+
+export function passesRuleFilters(info: ProductInfo, rule: SearchRuleInput): boolean {
+  if (info.price <= 0) return false;
+  if (rule.minDiscount != null && (info.platformDiscount ?? 0) < rule.minDiscount) return false;
+  if (rule.minPrice != null && info.price < rule.minPrice) return false;
+  if (rule.maxPrice != null && info.price > rule.maxPrice) return false;
+  if (rule.minSales != null && info.sales != null && info.sales < rule.minSales) return false;
+  // minRating é ignorado: a API de busca do ML não devolve avaliação.
+  return true;
+}
+
+function normalizeMlLink(rawUrl: string | undefined, fallbackId: string): ParsedPlatformUrl | null {
+  const candidates = [
+    rawUrl,
+    `https://produto.mercadolivre.com.br/${fallbackId.replace(/^MLB-?/i, 'MLB-')}`,
+  ];
+  for (const c of candidates) {
+    if (!c) continue;
+    const parsed = mercadoLivreAdapter.parseUrl(c);
+    if (parsed && !parsed.extra?.isSocialProfile) return parsed;
+  }
+  return null;
+}
+
+async function searchMlKeyword(
+  keyword: string,
+  opts: MlApiOpts,
+  cache: CacheStore,
+): Promise<ProductInfo[]> {
+  // Estratégia 1: busca de anúncios (já traz preço e preço original).
+  if (!(await cache.get(ML_SITE_SEARCH_BLOCKED_KEY))) {
+    try {
+      const results = await searchSiteItems(keyword, opts);
+      const out: ProductInfo[] = [];
+      for (const r of results) {
+        const parsed = normalizeMlLink(r.permalink, r.id);
+        if (!parsed) continue;
+        out.push(mapMlSearchResultToProduct(r, parsed.canonicalUrl, parsed.externalId));
+      }
+      return out;
+    } catch (err) {
+      if (err instanceof MlApiError && (err.status === 401 || err.status === 403)) {
+        logger.warn(
+          { status: err.status },
+          '[ML API] Busca de anúncios recusada para este app — usando busca de catálogo',
+        );
+        await cache.set(ML_SITE_SEARCH_BLOCKED_KEY, '1', ML_SITE_SEARCH_BLOCKED_TTL);
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  // Estratégia 2: catálogo + preço do vendedor em destaque (buy box).
+  const catalog = await searchCatalogProducts(keyword, opts, 30);
+  const out: ProductInfo[] = [];
+  for (const entry of catalog.slice(0, ML_CATALOG_DETAIL_LIMIT)) {
+    try {
+      const canonicalUrl = `https://www.mercadolivre.com.br/p/${entry.id}`;
+      const product = mapMlCatalogToProduct(await getCatalogProduct(entry.id, opts), canonicalUrl);
+      if (product.price > 0) out.push(product);
+    } catch (err) {
+      logger.debug({ err, productId: entry.id }, '[ML API] Falha ao detalhar produto de catálogo');
+    }
+  }
+  return out;
+}
+
 const RESERVED_ML_SEGMENTS = new Set([
   'gz',
   'up',
@@ -759,6 +849,35 @@ export const mercadoLivreAdapter: PlatformAdapter = {
       await cache.set(cacheKey, JSON.stringify(product), ML_CACHE_TTL_SECONDS);
     }
     return product;
+  },
+
+  async search(ctx: PlatformAccountContext, rule: SearchRuleInput): Promise<ProductInfo[]> {
+    const accessToken = await ctx.getAccessToken?.();
+    if (!accessToken) {
+      // Busca NUNCA usa o site: sem API conectada, a regra simplesmente não roda.
+      throw new Error(
+        'Busca no Mercado Livre requer a API oficial conectada (Plataformas → Mercado Livre — API oficial).',
+      );
+    }
+
+    const keywords = rule.keywords.map((k) => k.trim()).filter(Boolean).slice(0, 5);
+    if (keywords.length === 0) {
+      throw new Error('Informe ao menos uma palavra-chave para buscar no Mercado Livre.');
+    }
+
+    const cache = ctx.cache ?? getDefaultCache();
+    const opts = { accessToken, fetchImpl: ctx.fetchImpl, skipRateLimit: ctx.skipRateLimit };
+    const found = new Map<string, ProductInfo>();
+
+    for (const kw of keywords) {
+      for (const info of await searchMlKeyword(kw, opts, cache)) {
+        if (!passesRuleFilters(info, rule)) continue;
+        if (!found.has(info.externalId)) found.set(info.externalId, info);
+      }
+      if (found.size >= ML_SEARCH_MAX_RESULTS) break;
+    }
+
+    return Array.from(found.values()).slice(0, ML_SEARCH_MAX_RESULTS);
   },
 
   async buildAffiliateLink(

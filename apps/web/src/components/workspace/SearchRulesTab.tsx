@@ -31,6 +31,16 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
     queryFn: () => api.searchRules.list(workspaceId),
   });
 
+  // Busca no ML só existe com a API oficial conectada.
+  const { data: mlApi } = useQuery({
+    queryKey: ['ml-api', workspaceId],
+    queryFn: () => api.platforms.mlApiStatus(workspaceId),
+  });
+  const mlApiConnected = Boolean(mlApi?.connected);
+  const visibleRulePresets = SINGLE_RULE_PRESETS.filter(
+    (p) => p.platform !== 'mercadolivre' || mlApiConnected,
+  );
+
   function openCreateModal() {
     setEditingRule(null);
     setName('');
@@ -174,12 +184,20 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
       <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-3.5 text-xs text-zinc-300">
         <div className="flex items-start gap-2.5">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-          <div>
-            <strong>Mercado Livre (Anti-Ban):</strong> A busca automática está desativada para o
-            Mercado Livre porque a API de busca bloqueia apps não certificados (403 PolicyAgent) e
-            raspar resultados gera risco de banimento. Para ofertas do ML, use o{' '}
-            <strong>Conversor de Links</strong> ou o <strong>Espelhamento</strong>.
-          </div>
+          {mlApiConnected ? (
+            <div>
+              <strong>Mercado Livre via API oficial:</strong> as regras de ML buscam somente pela
+              API (nunca acessam o site). Se a busca de anúncios for recusada para o seu app (403),
+              o sistema usa a busca de catálogo e o preço do vendedor em destaque. Cada execução
+              traz no máximo 40 produtos e o envio respeita o limite diário de ML do workspace.
+            </div>
+          ) : (
+            <div>
+              <strong>Mercado Livre (Anti-Ban):</strong> a busca de ML fica desligada até você
+              conectar a <strong>API oficial</strong> em Plataformas. Sem ela, use o{' '}
+              <strong>Conversor de Links</strong> ou o <strong>Espelhamento</strong>.
+            </div>
+          )}
         </div>
       </div>
 
@@ -409,7 +427,7 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
             <div className="space-y-1.5">
               <span className="text-xs font-medium text-zinc-400">Modelos rápidos:</span>
               <div className="flex flex-wrap gap-1.5">
-                {SINGLE_RULE_PRESETS.map((preset) => (
+                {visibleRulePresets.map((preset) => (
                   <button
                     key={preset.label}
                     type="button"
@@ -448,8 +466,10 @@ export function SearchRulesTab({ workspaceId }: { workspaceId: string }) {
               {
                 value: 'mercadolivre',
                 label: 'Mercado Livre',
-                description: 'Desativado — proteção anti-ban',
-                disabled: true,
+                description: mlApiConnected
+                  ? 'Via API oficial — sem acessar o site'
+                  : 'Conecte a API oficial em Plataformas para liberar',
+                disabled: !mlApiConnected,
               },
             ]}
           />

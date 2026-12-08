@@ -2,6 +2,7 @@ import { PlatformSchema, WORKSPACE_PRESETS } from '@ahub/shared';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { getPlatformAccountContext } from '../../domain/offers.js';
 import { getDb } from '../../lib/db.js';
 import { enqueueRuleNow } from '../../queues/discover.js';
 import { requireAuth } from '../auth.js';
@@ -21,6 +22,14 @@ const SearchRuleBody = z.object({
   priority: z.number().int().min(0).max(1000).default(0),
   enabled: z.boolean().default(true),
 });
+
+const ML_API_REQUIRED =
+  'Busca no Mercado Livre só funciona com a API oficial conectada (Plataformas → Mercado Livre — API oficial). Sem ela a busca fica desligada para proteger sua conta.';
+
+async function hasMlApi(workspaceId: string): Promise<boolean> {
+  const ctx = await getPlatformAccountContext(getDb(), workspaceId, 'mercadolivre');
+  return Boolean(await ctx.getAccessToken?.());
+}
 
 async function applyPriorityToRuleOffers(
   workspaceId: string,
@@ -78,11 +87,8 @@ export async function registerSearchRuleRoutes(app: FastifyInstance): Promise<vo
       },
     },
     async (req, reply) => {
-      if (req.body.platform === 'mercadolivre') {
-        return reply.code(400).send({
-          error:
-            'Busca automática no Mercado Livre está desativada para proteger sua conta contra banimentos. Use o conversor de links ou espelhamento.',
-        });
+      if (req.body.platform === 'mercadolivre' && !(await hasMlApi(req.params.id))) {
+        return reply.code(400).send({ error: ML_API_REQUIRED });
       }
 
       const rule = await getDb().searchRule.create({
@@ -110,6 +116,12 @@ export async function registerSearchRuleRoutes(app: FastifyInstance): Promise<vo
         where: { id: req.params.rid, workspaceId: req.params.id },
       });
       if (!existing) return reply.code(404).send({ error: 'Regra não encontrada' });
+
+      const nextPlatform = req.body.platform ?? existing.platform;
+      const turningOn = req.body.enabled === true || req.body.platform === 'mercadolivre';
+      if (nextPlatform === 'mercadolivre' && turningOn && !(await hasMlApi(req.params.id))) {
+        return reply.code(400).send({ error: ML_API_REQUIRED });
+      }
 
       const updated = await db.searchRule.update({
         where: { id: existing.id },

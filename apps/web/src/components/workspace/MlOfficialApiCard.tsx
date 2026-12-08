@@ -188,8 +188,9 @@ export function MlOfficialApiCard({ workspaceId }: { workspaceId: string }) {
               </div>
             </li>
             <li>
-              Nos escopos, marque leitura e <strong>offline_access</strong> (necessário para o
-              sistema renovar o acesso sozinho).
+              Em <strong>Fluxos OAuth</strong>, marque <strong>Authorization Code</strong> e{' '}
+              <strong>Refresh Token</strong> (sem ele o sistema não consegue renovar o acesso
+              sozinho). Em <strong>PKCE</strong>, pode marcar — o sistema já usa.
             </li>
             <li>Copie o Client ID e o Client Secret para os campos ao lado e salve.</li>
             <li>Clique em "Conectar com Mercado Livre" e autorize.</li>

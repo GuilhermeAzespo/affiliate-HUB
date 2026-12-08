@@ -160,6 +160,97 @@ describe('mapeamento da API do ML', () => {
   });
 });
 
+describe('busca do ML pela API oficial', () => {
+  function makeCtx(fetchImpl: typeof fetch, token: string | null = 'APP_USR-token'): PlatformAccountContext {
+    return {
+      workspaceId: 'ws1',
+      config: {},
+      credentials: {},
+      cache: new MemoryCacheStore(),
+      fetchImpl,
+      skipRateLimit: true,
+      getAccessToken: async () => token,
+    };
+  }
+
+  const rule = { keywords: ['air fryer'], minDiscount: 10, minPrice: 100, maxPrice: 1000 };
+
+  it('usa a busca de anúncios e aplica os filtros da regra', async () => {
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      expect(url.startsWith('https://api.mercadolibre.com/sites/MLB/search?q=air%20fryer')).toBe(true);
+      return jsonResponse({
+        results: [
+          {
+            id: 'MLB111',
+            title: 'Air Fryer A',
+            price: 300,
+            original_price: 400,
+            permalink: 'https://produto.mercadolivre.com.br/MLB-111-air-fryer-a-_JM',
+            thumbnail: 'http://http2.mlstatic.com/D_1-I.jpg',
+          },
+          { id: 'MLB222', title: 'Sem desconto', price: 300, original_price: null, permalink: '' },
+          { id: 'MLB333', title: 'Cara demais', price: 5000, original_price: 9000 },
+        ],
+      });
+    });
+
+    const items = await mercadoLivreAdapter.search!(makeCtx(fetchImpl as unknown as typeof fetch), rule);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      externalId: 'MLB111',
+      price: 300,
+      platformDiscount: 25,
+      canonicalUrl: 'https://produto.mercadolivre.com.br/MLB-111-air-fryer-a-_JM',
+      imageUrl: 'https://http2.mlstatic.com/D_1-O.jpg',
+    });
+  });
+
+  it('cai para a busca de catálogo quando a busca de anúncios dá 403', async () => {
+    const calls: string[] = [];
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.includes('/sites/MLB/search')) {
+        return jsonResponse({ message: 'forbidden', error: 'PolicyAgent' }, 403);
+      }
+      if (url.includes('/products/search')) {
+        return jsonResponse({ results: [{ id: 'MLB900' }, { id: 'MLB901' }] });
+      }
+      if (url.endsWith('/products/MLB900')) {
+        return jsonResponse({
+          id: 'MLB900',
+          name: 'Air Fryer Catálogo',
+          buy_box_winner: { item_id: 'MLB5', price: 350, original_price: 500 },
+        });
+      }
+      if (url.endsWith('/products/MLB901')) {
+        return jsonResponse({ id: 'MLB901', name: 'Sem buy box', buy_box_winner: null });
+      }
+      throw new Error(`URL inesperada: ${url}`);
+    });
+
+    const ctx = makeCtx(fetchImpl as unknown as typeof fetch);
+    const items = await mercadoLivreAdapter.search!(ctx, rule);
+    expect(items.map((i) => i.externalId)).toEqual(['MLB900']);
+    expect(items[0]?.canonicalUrl).toBe('https://www.mercadolivre.com.br/p/MLB900');
+
+    // Na execução seguinte já pula direto para o catálogo (403 fica em cache).
+    calls.length = 0;
+    await mercadoLivreAdapter.search!(ctx, rule);
+    expect(calls.some((u) => u.includes('/sites/MLB/search'))).toBe(false);
+    expect(calls.every((u) => u.startsWith('https://api.mercadolibre.com/'))).toBe(true);
+  });
+
+  it('sem API conectada não busca nada (nem no site)', async () => {
+    const fetchImpl = vi.fn();
+    await expect(
+      mercadoLivreAdapter.search!(makeCtx(fetchImpl as unknown as typeof fetch, null), rule),
+    ).rejects.toThrow(/API oficial/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
 describe('resolveProduct do ML com API oficial', () => {
   function makeCtx(fetchImpl: typeof fetch, extra: Partial<PlatformAccountContext> = {}): PlatformAccountContext {
     return {
