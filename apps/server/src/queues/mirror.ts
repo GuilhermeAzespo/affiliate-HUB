@@ -74,9 +74,19 @@ async function processMirrorJob(job: Job<MirrorJobData>): Promise<void> {
   }
 
   if (unsupported.length > 0 && filters.unsupportedLinks === 'drop_message') {
+    logger.info(
+      { sourceId, unsupported: unsupported.map((u) => u.clean) },
+      '[Mirror] Mensagem descartada por política de links extras (drop_message)',
+    );
     return;
   }
-  if (supported.length === 0) return;
+  if (supported.length === 0) {
+    logger.debug(
+      { sourceId, spansCount: spans.length, spans: spans.map((u) => u.clean) },
+      '[Mirror] Nenhuma URL de loja suportada identificada na mensagem',
+    );
+    return;
+  }
 
   const fallback = extractPriceAndCouponFromText(text);
 
@@ -128,6 +138,18 @@ async function processMirrorJob(job: Job<MirrorJobData>): Promise<void> {
       coupon: fallback.coupon,
       forceStatus,
     });
+
+    logger.info(
+      {
+        workspaceId,
+        sourceId: source.id,
+        platform: info.platform,
+        offerId: res.offer.id,
+        created: res.created,
+        title: info.title,
+      },
+      '[Mirror] Oferta processada',
+    );
 
     if (res.created) {
       queueEvents.emit('offer:new', {

@@ -1,5 +1,11 @@
+import type { WAMessage } from '@whiskeysockets/baileys';
 import { describe, expect, it } from 'vitest';
-import { extractUrls, isAuthorizedOwnerDm } from '../src/channels/whatsapp/commands.js';
+import {
+  extractMessagePreviewTitle,
+  extractMessageText,
+  extractUrls,
+  isAuthorizedOwnerDm,
+} from '../src/channels/whatsapp/commands.js';
 import { normalizeJidDigits } from '../src/channels/whatsapp/manager.js';
 
 describe('WhatsApp commands & owner verification', () => {
@@ -61,5 +67,78 @@ describe('WhatsApp commands & owner verification', () => {
         fromMe: true,
       }),
     ).toBe(false);
+  });
+
+  it('desempacota ephemeralMessage, viewOnceMessage e editedMessage ao extrair texto e previewTitle', () => {
+    const ephemeralImage = {
+      key: { remoteJid: '12036300000000@g.us' },
+      message: {
+        ephemeralMessage: {
+          message: {
+            imageMessage: {
+              caption: '🔥 Oferta Relâmpago\nhttps://meli.la/2BSg9sX',
+            },
+          },
+        },
+      },
+    } as unknown as WAMessage;
+
+    expect(extractMessageText(ephemeralImage)).toBe(
+      '🔥 Oferta Relâmpago\nhttps://meli.la/2BSg9sX',
+    );
+    expect(extractMessagePreviewTitle(ephemeralImage)).toBeNull();
+
+    const ephemeralExtended = {
+      key: { remoteJid: '12036300000000@g.us' },
+      message: {
+        ephemeralMessage: {
+          message: {
+            extendedTextMessage: {
+              text: 'Por R$247,99 https://go.querotambem.com.br/descontos/bfgcqa',
+              title: 'Fechadura Digital Yale Ybl 410b',
+            },
+          },
+        },
+      },
+    } as unknown as WAMessage;
+
+    expect(extractMessageText(ephemeralExtended)).toBe(
+      'Por R$247,99 https://go.querotambem.com.br/descontos/bfgcqa',
+    );
+    expect(extractMessagePreviewTitle(ephemeralExtended)).toBe(
+      'Fechadura Digital Yale Ybl 410b',
+    );
+
+    const viewOnce = {
+      key: { remoteJid: '12036300000000@g.us' },
+      message: {
+        viewOnceMessage: {
+          message: {
+            imageMessage: {
+              caption: 'Promoção https://meli.la/1n3tifs',
+            },
+          },
+        },
+      },
+    } as unknown as WAMessage;
+
+    expect(extractMessageText(viewOnce)).toBe('Promoção https://meli.la/1n3tifs');
+
+    const edited = {
+      key: { remoteJid: '12036300000000@g.us' },
+      message: {
+        editedMessage: {
+          message: {
+            protocolMessage: {
+              editedMessage: {
+                conversation: 'Editada https://meli.la/2kzYWZm',
+              },
+            },
+          },
+        },
+      },
+    } as unknown as WAMessage;
+
+    expect(extractMessageText(edited)).toBe('Editada https://meli.la/2kzYWZm');
   });
 });

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as cheerio from 'cheerio';
 import { getDefaultCache, type CacheStore } from '../../lib/cache.js';
 import { expandUrl, fetchWithTimeout, isInterstitialRedirectUrl, type FetchLike } from '../../lib/http.js';
@@ -197,6 +198,160 @@ export function parseMlProductHtml(
   };
 }
 
+function findFeaturedPolycard(node: unknown): Record<string, unknown> | null {
+  if (!node || typeof node !== 'object') return null;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = findFeaturedPolycard(item);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  const obj = node as Record<string, unknown>;
+  if (obj.id === 'card-featured') {
+    const recData = obj.recommendation_data as Record<string, unknown> | undefined;
+    const recInfo = recData?.recommendation_info as Record<string, unknown> | undefined;
+    const polycards = recInfo?.polycards;
+    if (Array.isArray(polycards) && polycards[0] && typeof polycards[0] === 'object') {
+      return polycards[0] as Record<string, unknown>;
+    }
+  }
+
+  for (const val of Object.values(obj)) {
+    if (val && typeof val === 'object') {
+      const found = findFeaturedPolycard(val);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+export function parseMlSocialHtml(html: string): ProductInfo | null {
+  const $ = cheerio.load(html);
+  const rawCtx = $('#__NORDIC_RENDERING_CTX__').text().trim();
+
+  if (rawCtx) {
+    try {
+      const jsonText = rawCtx.replace(/^_n\.ctx\.r\s*=\s*/, '').replace(/;\s*$/, '');
+      const parsedCtx = JSON.parse(jsonText) as unknown;
+      const polycard = findFeaturedPolycard(parsedCtx);
+      if (polycard) {
+        const meta = (polycard.metadata ?? {}) as Record<string, unknown>;
+        const rawHostPath = typeof meta.url === 'string' ? meta.url.trim() : '';
+        const rawParams = typeof meta.url_params === 'string' ? meta.url_params.trim() : '';
+
+        if (rawHostPath) {
+          const baseWithScheme = /^https?:\/\//i.test(rawHostPath)
+            ? rawHostPath
+            : `https://${rawHostPath.replace(/^\/+/, '')}`;
+          const queryPart = rawParams
+            ? rawParams.startsWith('?')
+              ? rawParams
+              : `?${rawParams}`
+            : '';
+          const parsedUrl = mercadoLivreAdapter.parseUrl(`${baseWithScheme}${queryPart}`);
+
+          if (parsedUrl && !parsedUrl.extra?.isSocialProfile) {
+            const components = Array.isArray(polycard.components)
+              ? (polycard.components as Array<Record<string, unknown>>)
+              : [];
+            const titleComp = components.find((c) => c.type === 'title');
+            const titleObj = titleComp?.title as Record<string, unknown> | undefined;
+            const title =
+              (typeof titleObj?.text === 'string' && titleObj.text.trim()) ||
+              titleFromMlSlug(parsedUrl.canonicalUrl);
+
+            const priceComp = components.find((c) => c.type === 'price');
+            const priceObj = priceComp?.price as Record<string, unknown> | undefined;
+            const currentObj = priceObj?.current_price as Record<string, unknown> | undefined;
+            const prevObj = priceObj?.previous_price as Record<string, unknown> | undefined;
+
+            const signal = (meta.signal ?? {}) as Record<string, unknown>;
+            const tracks = (meta.tracks ?? {}) as Record<string, unknown>;
+            const tracksPrice = (tracks.price ?? {}) as Record<string, unknown>;
+
+            const rawPrice =
+              currentObj?.value ?? signal.prc ?? tracksPrice.price ?? 0;
+            const parsedPrice = typeof rawPrice === 'number' ? rawPrice : Number(rawPrice);
+            const price = Number.isFinite(parsedPrice) && parsedPrice > 0 ? parsedPrice : 0;
+
+            const rawOrig = prevObj?.value;
+            const parsedOrig = typeof rawOrig === 'number' ? rawOrig : Number(rawOrig);
+            const originalPrice =
+              Number.isFinite(parsedOrig) && parsedOrig > price ? parsedOrig : null;
+
+            const rawDisc = priceObj?.discount_pct ?? signal.prc_disc_pct;
+            const parsedDisc = typeof rawDisc === 'number' ? rawDisc : Number(rawDisc);
+            const platformDiscount =
+              Number.isFinite(parsedDisc) && parsedDisc > 0
+                ? Math.round(parsedDisc)
+                : originalPrice && price > 0 && originalPrice > price
+                  ? Math.round((1 - price / originalPrice) * 100)
+                  : null;
+
+            const picturesObj = (polycard.pictures ?? {}) as Record<string, unknown>;
+            const picList = Array.isArray(picturesObj.pictures)
+              ? (picturesObj.pictures as Array<Record<string, unknown>>)
+              : [];
+            const picId = typeof picList[0]?.id === 'string' ? picList[0].id.trim() : '';
+            const imageUrl = picId ? `https://http2.mlstatic.com/D_NQ_NP_${picId}-O.jpg` : null;
+
+            const ratingVal =
+              typeof signal.reviews_rating === 'number' && Number.isFinite(signal.reviews_rating)
+                ? signal.reviews_rating
+                : undefined;
+            const salesVal =
+              typeof signal.sales === 'number' && Number.isFinite(signal.sales)
+                ? signal.sales
+                : undefined;
+
+            return {
+              platform: 'mercadolivre',
+              externalId: parsedUrl.externalId,
+              title,
+              imageUrl,
+              canonicalUrl: parsedUrl.canonicalUrl,
+              price,
+              originalPrice,
+              platformDiscount,
+              rating: ratingVal,
+              sales: salesVal,
+              shopName: 'Mercado Livre',
+              ...(price <= 0 ? { extra: { partial: true } } : {}),
+            };
+          }
+        }
+      }
+    } catch {
+      // fallback to regex scan below
+    }
+  }
+
+  const featuredIdx = html.indexOf('card-featured');
+  const slice = featuredIdx >= 0 ? html.slice(featuredIdx, featuredIdx + 12_000) : html;
+  const linkMatch = slice.match(
+    /https?:\/\/(?:www\.mercadolivre\.com\.br\/[^"'\\\s<>]+?(?:\/p\/MLB\d+|\/up\/MLBU\d+)[^"'\\\s<>]*|produto\.mercadolivre\.com\.br\/MLB-\d+[^"'\\\s<>]*)/i,
+  );
+  if (linkMatch?.[0]) {
+    const cleanCandidate = linkMatch[0].replace(/&amp;/gi, '&').replace(/\\u002F/gi, '/');
+    const parsedUrl = mercadoLivreAdapter.parseUrl(cleanCandidate);
+    if (parsedUrl && !parsedUrl.extra?.isSocialProfile) {
+      return {
+        platform: 'mercadolivre',
+        externalId: parsedUrl.externalId,
+        title: titleFromMlSlug(parsedUrl.canonicalUrl),
+        canonicalUrl: parsedUrl.canonicalUrl,
+        price: 0,
+        shopName: 'Mercado Livre',
+        extra: { partial: true },
+      };
+    }
+  }
+
+  return null;
+}
+
 const RESERVED_ML_SEGMENTS = new Set([
   'gz',
   'up',
@@ -312,6 +467,15 @@ export const mercadoLivreAdapter: PlatformAdapter = {
         };
       }
 
+      if (/^\/social\/[^/]+/i.test(u.pathname)) {
+        const refHash = createHash('sha1').update(rawUrl).digest('hex').slice(0, 16);
+        return {
+          externalId: `ML_SOCIAL_${refHash}`,
+          canonicalUrl: rawUrl,
+          extra: { isSocialProfile: 'true' },
+        };
+      }
+
       return null;
     } catch {
       return null;
@@ -323,7 +487,10 @@ export const mercadoLivreAdapter: PlatformAdapter = {
     if (!parsed) return null;
 
     const cache = ctx.cache ?? getDefaultCache();
-    const cacheKey = `ahub:ml:prod:${parsed.externalId}`;
+    const isSocialProfile = parsed.extra?.isSocialProfile === 'true';
+    const cacheKey = isSocialProfile
+      ? `ahub:ml:social:${parsed.externalId}`
+      : `ahub:ml:prod:${parsed.externalId}`;
     const cached = await cache.get(cacheKey);
     if (cached) {
       try {
@@ -342,6 +509,58 @@ export const mercadoLivreAdapter: PlatformAdapter = {
           'Accept-Language': 'pt-BR,pt;q=0.9',
         },
       });
+
+    if (isSocialProfile) {
+      let socialRes: Response;
+      try {
+        socialRes = ctx.skipRateLimit
+          ? await doFetchUrl(parsed.canonicalUrl)
+          : await getLimiter('mercadolivre').schedule(() => doFetchUrl(parsed.canonicalUrl));
+
+        if (socialRes.status >= 300 && socialRes.status < 400) {
+          const location = socialRes.headers.get('location');
+          await socialRes.body?.cancel().catch(() => {});
+          if (!location) return null;
+          const nextUrl = new URL(location, parsed.canonicalUrl).toString();
+          if (isInterstitialRedirectUrl(nextUrl)) {
+            logger.warn(
+              { externalId: parsed.externalId, location: nextUrl },
+              '[ML] Perfil /social/ redirecionado para login/verificação',
+            );
+            return null;
+          }
+          socialRes = ctx.skipRateLimit
+            ? await doFetchUrl(nextUrl)
+            : await getLimiter('mercadolivre').schedule(() => doFetchUrl(nextUrl));
+        }
+      } catch (err) {
+        logger.warn({ err, url: parsed.canonicalUrl }, '[ML] Erro ao buscar página /social/');
+        return null;
+      }
+
+      const socialHtml = await socialRes.text();
+      if (isAntiBotChallenge(socialRes.status, socialHtml) || !socialRes.ok) {
+        logger.warn(
+          { status: socialRes.status, externalId: parsed.externalId },
+          '[ML] Página /social/ bloqueada ou indisponível',
+        );
+        return null;
+      }
+
+      const socialProduct = parseMlSocialHtml(socialHtml);
+      if (!socialProduct) {
+        logger.warn(
+          { url: parsed.canonicalUrl },
+          '[ML] Não foi possível extrair o produto em destaque da página /social/',
+        );
+        return null;
+      }
+
+      if (socialProduct.price > 0) {
+        await cache.set(cacheKey, JSON.stringify(socialProduct), ML_CACHE_TTL_SECONDS);
+      }
+      return socialProduct;
+    }
 
     let res: Response;
     try {
@@ -458,6 +677,11 @@ export const mercadoLivreAdapter: PlatformAdapter = {
     }
 
     const clean = new URL(canonicalUrl);
+    if (/^\/social\//i.test(clean.pathname)) {
+      throw new Error(
+        'Link /social/ sem produto identificado — não é possível gerar link de afiliado direto.',
+      );
+    }
     const pdpFilters = clean.searchParams.get('pdp_filters');
     clean.search = '';
     clean.hash = '';

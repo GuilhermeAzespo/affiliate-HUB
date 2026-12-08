@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MemoryCacheStore } from '../src/lib/cache.js';
+import { expandUrl } from '../src/lib/http.js';
 import { findAdapterForUrl } from '../src/platforms/registry.js';
 import {
   buildAwinFallbackLink,
@@ -12,6 +13,7 @@ import {
   extractAffiliateParams,
   mercadoLivreAdapter,
   parseMlProductHtml,
+  parseMlSocialHtml,
 } from '../src/platforms/mercadolivre/adapter.js';
 import {
   mapShopeeNode,
@@ -409,5 +411,161 @@ describe('Mercado Livre adapter (anti-ban)', () => {
         'https://www.mercadolivre.com.br/up/MLBU5083689442?pdp_filters=item_id%3AMLB5171847553',
       extra: { upId: 'MLBU5083689442', itemId: 'MLB5171847553' },
     });
+  });
+
+  it('segue redirecionador HTML meta-refresh até meli.la e /social/, ignorando /gz/webdevice/config', async () => {
+    const startUrl = 'https://go.querotambem.com.br/descontos/bfgcqa';
+    const intermediateUrl = 'https://go.querotambem.com.br/_/go/fe4b2797?t=abc&m=noscript';
+    const meliUrl = 'https://meli.la/2kzYWZm';
+    const socialUrl =
+      'https://www.mercadolivre.com.br/social/df20260406185019?matt_word=concorrente&matt_tool=9999&ref=XYZ';
+
+    const socialHtml = `<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0;URL=//www.mercadolivre.com.br/gz/webdevice/config?go=${encodeURIComponent(socialUrl)}&amp;noscript=true"/></head><body>ok</body></html>`;
+
+    const fetchMock: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === startUrl) {
+        return new Response(
+          `<html><head><noscript><meta http-equiv="refresh" content="0;url=/_/go/fe4b2797?t=abc&amp;m=noscript"></noscript></head></html>`,
+          { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } },
+        );
+      }
+      if (url === intermediateUrl) {
+        return new Response(null, { status: 302, headers: { Location: meliUrl } });
+      }
+      if (url === meliUrl) {
+        return new Response(null, { status: 301, headers: { Location: socialUrl } });
+      }
+      if (url === socialUrl) {
+        return new Response(socialHtml, {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        });
+      }
+      return new Response('not found', { status: 404 });
+    };
+
+    const expanded = await expandUrl(startUrl, {
+      cache: new MemoryCacheStore(),
+      fetchImpl: fetchMock,
+    });
+    expect(expanded.finalUrl).toBe(socialUrl);
+    expect(expanded.hops).toEqual([startUrl, intermediateUrl, meliUrl, socialUrl]);
+
+    const match = await findAdapterForUrl(startUrl, {
+      cache: new MemoryCacheStore(),
+      fetchImpl: fetchMock,
+    });
+    expect(match?.adapter.id).toBe('mercadolivre');
+    expect(match?.resolvedUrl).toBe(socialUrl);
+  });
+
+  it('extrai o produto em destaque de /social/ (__NORDIC_RENDERING_CTX__ card-featured) e gera link com afiliado próprio', async () => {
+    const socialUrl =
+      'https://www.mercadolivre.com.br/social/mm20250705041812?matt_word=concorrente&matt_tool=16367779&ref=ABC123';
+
+    const nordicPayload = {
+      title: 'MANDABRAZA | Perfil Social',
+      app_data: {
+        components: [
+          {
+            id: 'card-featured',
+            type: 'recommendations',
+            recommendation_data: {
+              recommendation_info: {
+                polycards: [
+                  {
+                    metadata: {
+                      id: 'MLB5270953329',
+                      product_id: 'MLB67714386',
+                      url: 'www.mercadolivre.com.br/smartwatch-huawei-watch-fit-5/p/MLB67714386',
+                      url_params: '?pdp_filters=item_id%3AMLB5270953329&matt_event_ts=123',
+                      signal: { prc: 814.81, prc_disc_pct: 6, reviews_rating: 4.9, sales: 5000 },
+                    },
+                    pictures: { pictures: [{ id: '879649-MLA110592319201_042026' }] },
+                    components: [
+                      {
+                        type: 'title',
+                        id: 'title',
+                        title: { text: 'Smartwatch HUAWEI WATCH FIT 5 AMOLED' },
+                      },
+                      {
+                        type: 'price',
+                        id: 'price',
+                        price: {
+                          previous_price: { value: 866.82 },
+                          current_price: { value: 814.81 },
+                          discount_pct: 6,
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+    };
+
+    const html = `<!DOCTYPE html><html><body><script id="__NORDIC_RENDERING_CTX__">_n.ctx.r=${JSON.stringify(nordicPayload)};</script></body></html>`;
+
+    const directParsed = parseMlSocialHtml(html);
+    expect(directParsed?.externalId).toBe('MLB67714386');
+    expect(directParsed?.title).toBe('Smartwatch HUAWEI WATCH FIT 5 AMOLED');
+    expect(directParsed?.price).toBe(814.81);
+    expect(directParsed?.originalPrice).toBe(866.82);
+    expect(directParsed?.imageUrl).toBe(
+      'https://http2.mlstatic.com/D_NQ_NP_879649-MLA110592319201_042026-O.jpg',
+    );
+    expect(directParsed?.canonicalUrl).toBe(
+      'https://www.mercadolivre.com.br/smartwatch-huawei-watch-fit-5/p/MLB67714386?pdp_filters=item_id%3AMLB5270953329',
+    );
+
+    const parsedRef = mercadoLivreAdapter.parseUrl(socialUrl);
+    expect(parsedRef?.extra?.isSocialProfile).toBe('true');
+
+    const resolved = await mercadoLivreAdapter.resolveProduct(
+      {
+        workspaceId: 'ws1',
+        config: {},
+        credentials: {},
+        cache: new MemoryCacheStore(),
+        fetchImpl: async () =>
+          new Response(html, { status: 200, headers: { 'content-type': 'text/html' } }),
+        skipRateLimit: true,
+      },
+      socialUrl,
+    );
+    expect(resolved?.canonicalUrl).toBe(
+      'https://www.mercadolivre.com.br/smartwatch-huawei-watch-fit-5/p/MLB67714386?pdp_filters=item_id%3AMLB5270953329',
+    );
+
+    const ownAffiliate = await mercadoLivreAdapter.buildAffiliateLink(
+      {
+        workspaceId: 'ws1',
+        config: { mattWord: 'guilherme_jorgeaa', mattTool: '54697822' },
+        credentials: {},
+      },
+      resolved!.canonicalUrl,
+      {},
+    );
+    expect(ownAffiliate).toBe(
+      'https://www.mercadolivre.com.br/smartwatch-huawei-watch-fit-5/p/MLB67714386?pdp_filters=item_id%3AMLB5270953329&matt_word=guilherme_jorgeaa&matt_tool=54697822',
+    );
+
+    const noFeatured = await mercadoLivreAdapter.resolveProduct(
+      {
+        workspaceId: 'ws1',
+        config: {},
+        credentials: {},
+        cache: new MemoryCacheStore(),
+        fetchImpl: async () =>
+          new Response('<html><body>captcha</body></html>', { status: 403 }),
+        skipRateLimit: true,
+      },
+      socialUrl,
+    );
+    expect(noFeatured).toBeNull();
   });
 });

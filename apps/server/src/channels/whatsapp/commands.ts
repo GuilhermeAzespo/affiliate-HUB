@@ -17,16 +17,39 @@ export function extractUrls(text: string): string[] {
   return matches.map((u) => u.replace(/[),.;!?]+$/, ''));
 }
 
+export function unwrapWaMessage(message: WAMessage['message']): WAMessage['message'] {
+  let cur = message;
+  for (let i = 0; i < 5 && cur; i++) {
+    const next =
+      cur.ephemeralMessage?.message ??
+      cur.viewOnceMessage?.message ??
+      cur.viewOnceMessageV2?.message ??
+      cur.viewOnceMessageV2Extension?.message ??
+      cur.documentWithCaptionMessage?.message ??
+      cur.editedMessage?.message?.protocolMessage?.editedMessage ??
+      cur.editedMessage?.message;
+    if (!next) break;
+    cur = next;
+  }
+  return cur;
+}
+
 export function extractMessageText(msg: WAMessage): string {
-  const m = msg.message;
+  const m = unwrapWaMessage(msg.message);
   if (!m) return '';
   return (
     m.conversation ??
     m.extendedTextMessage?.text ??
     m.imageMessage?.caption ??
     m.videoMessage?.caption ??
+    m.documentMessage?.caption ??
     ''
   ).trim();
+}
+
+export function extractMessagePreviewTitle(msg: WAMessage): string | null {
+  const m = unwrapWaMessage(msg.message);
+  return m?.extendedTextMessage?.title?.trim() || null;
 }
 
 export interface OwnerCheckInput {
@@ -70,13 +93,13 @@ export async function handleIncomingWaMessage(
   const remoteJid = msg.key.remoteJid;
   if (!remoteJid) return;
 
-  const previewTitle = msg.message?.extendedTextMessage?.title?.trim() || null;
+  const previewTitle = extractMessagePreviewTitle(msg);
 
   // Grupos: apenas leitura para espelhamento (Sources) — nunca envia nada no grupo de origem
   if (remoteJid.endsWith('@g.us')) {
     if (msg.key.fromMe) return;
     const groupText = extractMessageText(msg);
-    if (!groupText || !groupText.includes('http')) return;
+    if (!groupText || !/https?:\/\//i.test(groupText)) return;
 
     const db = getDb();
     const isOutputChannel = await db.channel.findFirst({
@@ -102,6 +125,10 @@ export async function handleIncomingWaMessage(
     if (!source?.active) return;
 
     const msgId = msg.key.id || `${Date.now()}`;
+    logger.info(
+      { workspaceId, sourceId: source.id, sourceName: source.name, msgId },
+      '[Mirror] Mensagem recebida do grupo WhatsApp',
+    );
     await enqueueMirrorMessage({
       workspaceId,
       sourceId: source.id,
